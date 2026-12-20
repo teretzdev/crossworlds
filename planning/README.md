@@ -20,6 +20,7 @@ This folder holds the agreed design for a game with one town map and three layer
 | `09-gta6-research-note.md` | GTA 6 facts and why we build original. |
 | `10-town-plan.md` | The town: geography, 10 districts, factions, daily life, 72-minute day, build order, places under construction. |
 | `11-quiet-ledger-playtest-script.md` | One-page moderator script for "The Quiet Ledger": setup, beats, hand-off timings, what to watch. |
+| `12-build-plan.md` | 3D build plan: choices, what is in slice 1, what comes next, how to run. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
 
 ## Open questions
