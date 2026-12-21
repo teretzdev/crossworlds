@@ -334,7 +334,7 @@ export function buildLandmarks(zone: Zone): LandmarkSet {
       group.add(rib);
     }
     // Inner glow and plants
-    orb(2.2, glow(st.domeFrame, zone === 'scifi' ? 1.6 : 0.8), gx, 1.2, gz);
+    orb(2.2, glow(st.domeFrame, zone === 'scifi' ? 1.3 : 0.3), gx, 1.2, gz);
     for (const [dx, dz, s] of [[-1.1, 0.4, 1.0], [0.9, -0.6, 1.2], [0.3, 1.0, 0.8]] as Array<[number, number, number]>) {
       const bush = new THREE.Mesh(new THREE.ConeGeometry(0.55 * s, 1.5 * s, 7), std(st.foliage, { roughness: 0.9, emissive: st.foliage, emissiveIntensity: zone === 'scifi' ? 0.5 : 0.05 }));
       bush.position.set(gx + dx, 0.8 + 0.6 * s, gz + dz);

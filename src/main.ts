@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 import { GATES, type GateDef, type Zone } from './data/town';
@@ -135,6 +136,45 @@ composer.setSize(sceneEl.clientWidth || 1280, sceneEl.clientHeight || 720);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(sceneEl.clientWidth || 1280, sceneEl.clientHeight || 720), 0.4, 0.5, 0.7);
 composer.addPass(bloomPass);
+// Color grade and vignette in linear space, before tone mapping.
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uTint: { value: new THREE.Color(1, 1, 1) },
+    uSaturation: { value: 1.08 },
+    uContrast: { value: 1.05 },
+    uVignette: { value: 0.3 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform vec3 uTint;
+    uniform float uSaturation;
+    uniform float uContrast;
+    uniform float uVignette;
+    varying vec2 vUv;
+    void main() {
+      vec4 src = texture2D(tDiffuse, vUv);
+      vec3 col = src.rgb;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l), col, uSaturation);
+      col = max(vec3(0.0), (col - 0.18) * uContrast + 0.18);
+      col *= uTint;
+      vec2 q = vUv - 0.5;
+      float v = smoothstep(0.32, 0.86, length(q * vec2(1.05, 1.15)));
+      col *= 1.0 - uVignette * v;
+      gl_FragColor = vec4(col, src.a);
+    }
+  `,
+};
+const gradePass = new ShaderPass(GradeShader);
+composer.addPass(gradePass);
 composer.addPass(new OutputPass());
 
 // Build the three zone skins on the same town shape (R1, W5).
@@ -574,6 +614,10 @@ function applySky(zone: Zone, dark: boolean): void {
   const fog = scene.fog as THREE.FogExp2;
   fog.color.setHex(night ? a.nightFogColor : a.fogColor);
   fog.density = night ? a.fogDensity * 1.15 : a.fogDensity;
+  scene.environment = night ? a.envNight : a.envDay;
+  scene.environmentIntensity = night ? a.nightEnvIntensity : a.envIntensity;
+  (gradePass.uniforms.uTint.value as THREE.Color).setHex(night ? a.nightGradeTint : a.gradeTint);
+  gradePass.uniforms.uVignette.value = a.vignette;
   lastSkyKey = `${zone}:${night ? 'dark' : 'light'}`;
 }
 

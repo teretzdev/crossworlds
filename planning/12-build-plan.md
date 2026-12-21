@@ -117,6 +117,23 @@ Checks with two tabs in the local browser (Dec 21, 2026):
 
 Screenshot: `docs/screenshots/slice2-handoff.png` (327 x 897 PNG, narrow preview panel; B10 window open on the Sci-fi side).
 
+## Graphics passes (Dec 21, 2026)
+
+Changed the look of the 3D town in five small passes. No game rule or rule value changed. The town shape, gates, shops, and the R12 hand-off stay as they were.
+
+1. **Sky, light, and grade.** New sky dome shader (`makeSkyDome` in `src/scene/textures.ts`) with a sun or moon disc, halo, clouds, stars, and horizon glow. Each zone has a day look and a night look (`skyDay`, `skyNight`). The sky also makes an environment map for glass, metal, and water. A new shader pass (`GradeShader` in `src/main.ts`) adds a light color grade and a soft vignette. Shadows are softer (`shadow.radius`).
+2. **Ground, roads, water, trees, lamps, particles.** Generated textures for ground (`makeGroundTexture`) and roads (`makeRoadTexture`) for each zone. Roads have curbs, dashed center lines (Modern, Sci-fi), Sci-fi edge neon, and crosswalks. Ring roads have curbs. Trees have three leaf blobs (pine layers in Fantasy). Lamps have an arm, a head, a halo sprite, and a warm pool on the ground. Water has moving waves, sky reflection, and sun glint, and is dimmed at night. Rain, fireflies (Fantasy), pollen (Modern), and torch flicker were added.
+3. **Facades and roofs.** New facade textures (`makeFacadeTextures`) for low and tall buildings in each zone: wall material, storefront or door at ground level, framed windows with mullions, shutters, blinds or curtains, and lit windows at night. Roofs now have plinths, parapets, AC boxes, and water tanks (Modern, Sci-fi), eaves, steeper cones, and chimneys (Fantasy). Curb colors are darker. The glasshouse inner orb has less glow in Modern and Fantasy. Starting camera moved to a lower pitch (0.5) and shorter distance (12.5).
+4. **Tuning.** Brighter moonlit night for Modern and Fantasy, more rain glow in Sci-fi, warmer Modern day sky and fog, softer cobbles in Fantasy, calmer water banding, and player details (visor, shoulder pads, dark boots).
+
+Checks (Dec 21, 2026):
+
+- `npm run build` passes (tsc + vite).
+- No console errors or warnings in the preview tab after reload.
+- Canvas renders at 1280 x 720 were checked for Modern day, Modern night, Sci-fi, Fantasy day, Fantasy night, plus harbor and low-angle views. The Docks, B01, B03, and B10 are still in place and look correct.
+
+Screenshots (1280 x 720 PNG): `docs/screenshots/graphics-modern.png`, `docs/screenshots/graphics-modern-night.png`, `docs/screenshots/graphics-scifi.png`, `docs/screenshots/graphics-fantasy.png`, `docs/screenshots/graphics-fantasy-night.png`.
+
 ## Build order after this
 
 1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).

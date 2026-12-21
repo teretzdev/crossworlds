@@ -20,8 +20,8 @@ export class PlayerRig {
   y = 0;
   facing = Math.PI;
   camYaw = 0;
-  camPitch = 0.62;
-  camDist = 13;
+  camPitch = 0.5;
+  camDist = 12.5;
 
   private readonly jacketMat: THREE.MeshStandardMaterial;
   private readonly accentMat: THREE.MeshStandardMaterial;
@@ -48,6 +48,7 @@ export class PlayerRig {
       roughness: 0.4,
     });
     const pants = new THREE.MeshStandardMaterial({ color: '#1c2330', roughness: 0.85 });
+    const boots = new THREE.MeshStandardMaterial({ color: '#11151c', roughness: 0.6, metalness: 0.15 });
     const skin = new THREE.MeshStandardMaterial({ color: '#e3bc96', roughness: 0.7 });
     const pack = new THREE.MeshStandardMaterial({ color: '#30363f', roughness: 0.7, metalness: 0.2 });
 
@@ -63,8 +64,8 @@ export class PlayerRig {
     this.legR.position.set(0.16, 0.72, 0);
     add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), pants), this.legL).position.y = -0.36;
     add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), pants), this.legR).position.y = -0.36;
-    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), pants), this.legL).position.set(0, -0.68, 0.06);
-    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), pants), this.legR).position.set(0, -0.68, 0.06);
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), boots), this.legL).position.set(0, -0.68, 0.06);
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), boots), this.legR).position.set(0, -0.68, 0.06);
     this.group.add(this.legL, this.legR);
 
     // Torso and head
@@ -76,6 +77,14 @@ export class PlayerRig {
     const hair = add(new THREE.Mesh(new THREE.SphereGeometry(0.235, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: '#2a2018', roughness: 0.9 })));
     hair.position.y = 1.84;
     hair.rotation.x = -0.25;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.07, 0.07), this.accentMat);
+    visor.position.set(0, 1.85, 0.2);
+    this.group.add(visor);
+    for (const sx of [-0.37, 0.37]) {
+      const pad = add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), this.jacketMat));
+      pad.position.set(sx, 1.53, 0);
+      pad.scale.set(1.05, 0.78, 1.0);
+    }
 
     // Arms (pivot at the shoulder)
     this.armL.position.set(-0.4, 1.5, 0);
