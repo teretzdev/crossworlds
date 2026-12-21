@@ -43,7 +43,31 @@ import {
 import { buildGateMarkers, buildKeyPickup, type GateMarkerSet, type KeyPickupVisual } from './scene/markers';
 import { buildZone, type ZoneWorld } from './scene/world';
 import { PlayerRig } from './scene/player';
-import { HALL_DIAL, HALL_DOORS, HALL_ORIGIN, HALL_START, buildHingeHall, hallWalkable, hallWorld, type HallDoor } from './scene/hinge';
+import { HALL_DIAL, HALL_DOORS, HALL_ORIGIN, HALL_START, INNER_DOOR, buildHingeHall, hallWalkable, hallWorld, type HallDoor } from './scene/hinge';
+import {
+  APPLAUSE_MAX,
+  CAPERS,
+  DIAL_MARKS,
+  JAR_CAP,
+  MAP_ORIGIN,
+  ROOM_DOOR,
+  ROOM_DOOR_INSIDE,
+  ROOM_NAMES,
+  ROOM_START,
+  THEATRE_ORIGIN,
+  VAT_CHARGES,
+  VAT_MINUTES,
+  applauseTitle,
+  isLabRoom,
+  mapRoomWalkable,
+  roomWorld,
+  theatreWalkable,
+  type CaperJobDef,
+  type CaperStage,
+  type DialMark,
+  type LabRoom,
+} from './data/lab';
+import { buildJobMarker, buildMapRoom, buildTheatre, type JobMarker } from './scene/lab';
 import { renderShop, type ShopJobVM, type ShopViewModel } from './ui/shop';
 import { renderHandoff, type HandoffViewModel } from './ui/handoff';
 
@@ -83,6 +107,8 @@ const handoffOverlay = el<HTMLDivElement>('#handoffOverlay');
 const handoffCard = el<HTMLDivElement>('#handoffCard');
 const partyEl = el<HTMLDivElement>('#party');
 const partyCount = el<HTMLSpanElement>('#partyCount');
+const labHud = el<HTMLDivElement>('#labHud');
+const applauseHint = el<HTMLSpanElement>('#applauseHint');
 const loadingEl = document.querySelector<HTMLDivElement>('#loading');
 
 interface Stack {
@@ -114,6 +140,15 @@ const state = {
   completedJobIds: [] as string[],
   keyHintLevel: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
   gateHint: { modern: '', scifi: '', fantasy: '' } as Record<Zone, string>,
+  // The Hinge lab: active room, Room Dial mark, and evil-plan state (planning/13-evil-lab.md).
+  room: 'hall' as 'hall' | LabRoom,
+  dialMark: 'modern' as DialMark,
+  applause: 0,
+  jars: 0,
+  caper: 'idle' as CaperStage,
+  caperJobs: { modern: false, scifi: false, fantasy: false } as Record<Zone, boolean>,
+  vatReadyAt: null as number | null,
+  colossus: false,
   log: [] as string[],
 };
 
@@ -220,6 +255,23 @@ const pickupVisuals: KeyPickupVisual[] = KEY_PICKUPS.map((p) => {
 const player = new PlayerRig(scene, SPAWN.x, SPAWN.z);
 const hinge = buildHingeHall();
 scene.add(hinge.group);
+
+// The Hinge lab rooms sit in their own spaces, far from the Hall and the town.
+const mapRoom = buildMapRoom();
+mapRoom.group.visible = false;
+scene.add(mapRoom.group);
+const theatre = buildTheatre();
+theatre.group.visible = false;
+scene.add(theatre.group);
+
+// Caper 1 job markers in the town (one in each layer skin).
+const CAPER = CAPERS[0];
+const jobMarkers: Array<{ marker: JobMarker; job: CaperJobDef }> = CAPER.jobs.map((job) => {
+  const marker = buildJobMarker(job);
+  marker.group.position.set(job.x, groundHeight(job.x, job.z), job.z);
+  zoneWorlds[job.zone].group.add(marker.group);
+  return { marker, job };
+});
 
 function resize(): void {
   const w = sceneEl.clientWidth;
@@ -608,9 +660,15 @@ function partyHtml(): string {
   const ownGate = timedGateAtPlayer();
   const rows: string[] = [
     `<div class="party-row"><div><strong>You</strong> · ${
-      state.inHinge ? 'The Hinge' : PALETTES[state.zone].title
+      state.inHinge ? (state.room === 'hall' ? 'The Hinge' : `The Hinge · ${ROOM_NAMES[state.room]}`) : PALETTES[state.zone].title
     }</div><div class="party-state">${
-      state.inHinge ? 'in the Hinge Hall' : ownGate ? `at ${ownGate.id} ${ownGate.name}` : 'not at a timed gate'
+      state.inHinge
+        ? state.room === 'hall'
+          ? 'in the Hinge Hall'
+          : `in the ${ROOM_NAMES[state.room]}`
+        : ownGate
+          ? `at ${ownGate.id} ${ownGate.name}`
+          : 'not at a timed gate'
     }</div></div>`,
   ];
   const list = [...peers.values()].sort((a, b) => b.seen - a.seen);
@@ -636,10 +694,16 @@ function partyHtml(): string {
 function refreshHud(): void {
   const pal = PALETTES[state.zone];
   if (state.inHinge) {
-    zoneName.textContent = 'THE HINGE';
-    zoneSub.textContent = 'Hinge Hall · old Marrow Ironworks';
-    bannerTitle.textContent = 'THE HINGE';
-    bannerSub.textContent = 'Hinge Hall · Doctor Marrow';
+    const roomTitle = state.room === 'hall' ? 'THE HINGE' : ROOM_NAMES[state.room].toUpperCase();
+    zoneName.textContent = roomTitle;
+    zoneSub.textContent =
+      state.room === 'hall'
+        ? 'Hinge Hall · old Marrow Ironworks'
+        : state.room === 'map'
+          ? 'The Hinge lab · plot the next caper'
+          : "The Hinge lab · Mother's vat";
+    bannerTitle.textContent = roomTitle;
+    bannerSub.textContent = state.room === 'hall' ? 'Hinge Hall · Doctor Marrow' : `The Hinge · ${ROOM_NAMES[state.room]}`;
   } else {
     zoneName.textContent = pal.title;
     zoneSub.textContent = pal.subtitle;
@@ -718,16 +782,21 @@ function applyHingeSky(): void {
   lastSkyKey = 'hinge';
 }
 
-function showHingeHall(): void {
-  hinge.group.visible = true;
+function showHingeSpace(): void {
+  hinge.group.visible = state.room === 'hall';
+  mapRoom.group.visible = state.room === 'map';
+  theatre.group.visible = state.room === 'theatre';
   for (const z of ZONE_ORDER) zoneWorlds[z].group.visible = false;
 }
 
 function applyZone(zone: Zone): void {
   state.zone = zone;
   state.inHinge = false;
+  state.room = 'hall';
   state.hazardHit = null;
   hinge.group.visible = false;
+  mapRoom.group.visible = false;
+  theatre.group.visible = false;
   for (const z of ZONE_ORDER) zoneWorlds[z].group.visible = z === zone;
   const a = zoneWorlds[zone].atmosphere;
   applySky(zone, isDark(state.elapsed));
@@ -751,6 +820,15 @@ const HALL_DOOR_WORLD = HALL_DOORS.map((door) => ({
   inside: hallWorld(door.insideLx, door.insideLz),
 }));
 const HALL_DIAL_WORLD = hallWorld(HALL_DIAL.x, HALL_DIAL.z);
+const INNER_DOOR_WORLD = hallWorld(INNER_DOOR.lx, INNER_DOOR.lz);
+const INNER_DOOR_INSIDE = hallWorld(INNER_DOOR.insideLx, INNER_DOOR.insideLz);
+const ROOM_DOOR_WORLD: Record<LabRoom, { door: { x: number; z: number }; inside: { x: number; z: number } }> = {
+  map: { door: roomWorld('map', ROOM_DOOR.lx, ROOM_DOOR.lz), inside: roomWorld('map', ROOM_DOOR_INSIDE.lx, ROOM_DOOR_INSIDE.lz) },
+  theatre: {
+    door: roomWorld('theatre', ROOM_DOOR.lx, ROOM_DOOR.lz),
+    inside: roomWorld('theatre', ROOM_DOOR_INSIDE.lx, ROOM_DOOR_INSIDE.lz),
+  },
+};
 
 function nearHallDoor(maxDist = 3.2): HallDoor | null {
   let best: HallDoor | null = null;
@@ -777,6 +855,23 @@ function nearDial(): boolean {
   return Math.hypot(player.x - HALL_DIAL_WORLD.x, player.z - HALL_DIAL_WORLD.z) <= 2.6;
 }
 
+function nearInnerDoor(): boolean {
+  return state.room === 'hall' && Math.hypot(player.x - INNER_DOOR_INSIDE.x, player.z - INNER_DOOR_INSIDE.z) <= 2.8;
+}
+function atInnerDoor(): boolean {
+  return state.room === 'hall' && Math.hypot(player.x - INNER_DOOR_WORLD.x, player.z - INNER_DOOR_WORLD.z) <= 1.05;
+}
+function nearRoomDoor(): boolean {
+  if (state.room === 'hall') return false;
+  const d = ROOM_DOOR_WORLD[state.room].inside;
+  return Math.hypot(player.x - d.x, player.z - d.z) <= 2.6;
+}
+function atRoomDoor(): boolean {
+  if (state.room === 'hall') return false;
+  const d = ROOM_DOOR_WORLD[state.room].door;
+  return Math.hypot(player.x - d.x, player.z - d.z) <= 1.05;
+}
+
 // Keep the Hall camera inside the octagon walls, under the ceiling, and clear of the bench wall.
 function clampHallCamera(p: THREE.Vector3): void {
   let lx = THREE.MathUtils.clamp(p.x - HALL_ORIGIN.x, -8.2, 8.2);
@@ -792,23 +887,74 @@ function clampHallCamera(p: THREE.Vector3): void {
   p.y = Math.min(p.y, 5.35);
 }
 
+function dialLabel(mark: DialMark): string {
+  return isLabRoom(mark) ? ROOM_NAMES[mark] : PALETTES[mark].title;
+}
+
+// Set the Room Dial mark (H4): layer marks set the purse highlight, room marks open the inner door.
+function setDialMark(mark: DialMark): void {
+  state.dialMark = mark;
+  if (!isLabRoom(mark)) state.dialZone = mark;
+  hinge.setDial(mark);
+}
+
 function cycleDial(): void {
-  const i = (ZONE_ORDER.indexOf(state.dialZone) + 1) % ZONE_ORDER.length;
-  state.dialZone = ZONE_ORDER[i];
-  hinge.setDial(state.dialZone);
-  addLog(`Room Dial set to ${PALETTES[state.dialZone].title}. Your purse highlight follows the dial. Back doors are not built yet (H4).`);
+  const i = (DIAL_MARKS.indexOf(state.dialMark) + 1) % DIAL_MARKS.length;
+  const mark = DIAL_MARKS[i];
+  setDialMark(mark);
+  if (isLabRoom(mark)) {
+    addLog(`Room Dial set to ${ROOM_NAMES[mark]}. The inner door is open — walk through it on the north-east wall.`);
+  } else {
+    addLog(`Room Dial set to ${PALETTES[mark].title}. Your purse highlight follows the dial. The inner door is closed.`);
+  }
   refreshHud();
 }
 
-// Put the player in the Hall: Hall walk rules, Hall camera, Hall light and HUD.
-function placeInHall(lp: { x: number; z: number }, camYaw: number): void {
-  showHingeHall();
-  player.setCollision(hallWalkable, () => 0);
-  player.setCameraClamp(clampHallCamera);
-  const wp = hallWorld(lp.x, lp.z);
+// Camera limits for the lab rooms.
+function clampMapCamera(p: THREE.Vector3): void {
+  let lx = p.x - MAP_ORIGIN.x;
+  let lz = p.z - MAP_ORIGIN.z;
+  const r = Math.hypot(lx, lz);
+  if (r > 8.05) {
+    const k = 8.05 / r;
+    lx *= k;
+    lz *= k;
+  }
+  p.x = MAP_ORIGIN.x + lx;
+  p.z = MAP_ORIGIN.z + lz;
+  p.y = Math.min(p.y, 4.9);
+}
+function clampTheatreCamera(p: THREE.Vector3): void {
+  p.x = THEATRE_ORIGIN.x + THREE.MathUtils.clamp(p.x - THEATRE_ORIGIN.x, -5.2, 5.2);
+  p.z = THEATRE_ORIGIN.z + THREE.MathUtils.clamp(p.z - THEATRE_ORIGIN.z, -4.0, 8.0);
+  p.y = Math.min(p.y, 6.2);
+}
+
+// Put the player in the active Hinge space (Hall or a lab room): room walk rules, camera, light and HUD.
+function placeInHingeRoom(lp: { x: number; z: number }, camYaw: number): void {
+  const room = state.room;
+  showHingeSpace();
+  let wp: { x: number; z: number };
+  if (room === 'hall') {
+    player.setCollision(hallWalkable, () => 0);
+    player.setCameraClamp(clampHallCamera);
+    player.camPitch = 0.34;
+    player.camDist = 6.8;
+    wp = hallWorld(lp.x, lp.z);
+  } else if (room === 'map') {
+    player.setCollision(mapRoomWalkable, () => 0);
+    player.setCameraClamp(clampMapCamera);
+    player.camPitch = 0.4;
+    player.camDist = 7.4;
+    wp = roomWorld('map', lp.x, lp.z);
+  } else {
+    player.setCollision(theatreWalkable, () => 0);
+    player.setCameraClamp(clampTheatreCamera);
+    player.camPitch = 0.42;
+    player.camDist = 8.4;
+    wp = roomWorld('theatre', lp.x, lp.z);
+  }
   player.placeAt(wp.x, wp.z);
-  player.camPitch = 0.34;
-  player.camDist = 6.8;
   player.camYaw = camYaw;
   applyHingeSky();
   document.body.dataset.zone = 'hinge';
@@ -818,9 +964,9 @@ function placeInHall(lp: { x: number; z: number }, camYaw: number): void {
 function startInHinge(): void {
   state.zone = 'modern';
   state.inHinge = true;
-  state.dialZone = 'modern';
-  hinge.setDial('modern');
-  placeInHall(HALL_START, 0);
+  state.room = 'hall';
+  setDialMark('modern');
+  placeInHingeRoom(HALL_START, 0);
   refreshHud();
 }
 
@@ -834,18 +980,146 @@ function enterHinge(fromZone?: Zone): void {
   const zone = fromZone ?? state.zone;
   state.zone = zone;
   state.inHinge = true;
-  hinge.setDial(zone);
-  state.dialZone = zone;
+  state.room = 'hall';
+  setDialMark(zone);
   const door = fromZone ? HALL_DOORS.find((d) => d.zone === zone) : null;
   // Step a little into the hall from the door so the camera has room behind the player.
   const lp = door ? { x: door.insideLx * 0.68, z: door.insideLz * 0.68 } : HALL_START;
-  placeInHall(lp, door ? Math.atan2(door.insideLx, door.insideLz) : 0);
+  placeInHingeRoom(lp, door ? Math.atan2(door.insideLx, door.insideLz) : 0);
   addLog(`You step into the Hinge Hall through the ${door?.name ?? 'staff door'}. Walk out any of the three doors to the town.`);
   refreshHud();
 }
 
+function enterRoom(room: LabRoom): void {
+  if (state.dialMark !== room) return;
+  state.inHinge = true;
+  state.room = room;
+  closeShop();
+  placeInHingeRoom(ROOM_START, 0);
+  addLog(
+    room === 'map'
+      ? 'Map Room: the town model turns under the lamp. Stand at the table and press E to plan the caper.'
+      : "Theatre: Mother's vat hums on the dais. Six Chorus vats line the east wall.",
+  );
+  refreshHud();
+}
+
+function toHall(room: LabRoom): void {
+  state.room = 'hall';
+  placeInHingeRoom({ x: INNER_DOOR.insideLx, z: INNER_DOOR.insideLz }, Math.atan2(INNER_DOOR.insideLx, INNER_DOOR.insideLz));
+  addLog(`You walk out of the ${ROOM_NAMES[room]} into the Hinge Hall.`);
+  refreshHud();
+}
+
+// ----- Caper 1: The Borrowed Thunder (planning/14-capers.md) -----
+function jobsDoneCount(): number {
+  return CAPER.jobs.filter((j) => state.caperJobs[j.zone]).length;
+}
+function caperAllDone(): boolean {
+  return CAPER.jobs.every((j) => state.caperJobs[j.zone]);
+}
+
+const MAP_TABLE = { x: MAP_ORIGIN.x, z: MAP_ORIGIN.z };
+const VAT_WORLD = roomWorld('theatre', 0, -6.3);
+
+function nearMapTable(): boolean {
+  return state.room === 'map' && Math.hypot(player.x - MAP_TABLE.x, player.z - MAP_TABLE.z) <= 4.2;
+}
+function nearVat(): boolean {
+  return state.room === 'theatre' && Math.hypot(player.x - VAT_WORLD.x, player.z - VAT_WORLD.z) <= 3.6;
+}
+
+function planCaper(): void {
+  if (state.caper === 'idle') {
+    state.caper = 'active';
+    state.applause = Math.min(APPLAUSE_MAX, state.applause + CAPER.planApplause);
+    addLog(
+      `You plan ${CAPER.title} aloud at the town model: ${CAPER.story} (+${CAPER.planApplause} Applause). Three jobs are marked in the town.`,
+    );
+  } else if (state.caper === 'active') {
+    addLog(`${CAPER.title} is in progress: ${jobsDoneCount()} / ${CAPER.jobs.length} jobs done. The glowing marks in the town show the job spots.`);
+  } else {
+    addLog(`${CAPER.title} is done. The storm jars hold the charges. Mother's vat waits in the Theatre.`);
+  }
+  refreshHud();
+}
+
+function jobHere(): CaperJobDef | null {
+  if (state.inHinge || state.caper !== 'active') return null;
+  for (const job of CAPER.jobs) {
+    if (job.zone === state.zone && !state.caperJobs[job.zone] && Math.hypot(player.x - job.x, player.z - job.z) <= 2.4) return job;
+  }
+  return null;
+}
+
+function doCaperJob(job: CaperJobDef): void {
+  if (state.caper !== 'active' || state.caperJobs[job.zone]) return;
+  state.caperJobs[job.zone] = true;
+  let msg = `Caper job done: ${job.action} — ${job.where}.`;
+  if (job.applause > 0) {
+    state.applause = Math.min(APPLAUSE_MAX, state.applause + job.applause);
+    msg += ` +${job.applause} Applause.`;
+  }
+  addLog(`${msg} (${jobsDoneCount()} / ${CAPER.jobs.length})`);
+  if (caperAllDone()) {
+    state.caper = 'done';
+    state.jars = Math.min(JAR_CAP, state.jars + CAPER.charges);
+    state.applause = Math.min(APPLAUSE_MAX, state.applause + CAPER.finishApplause);
+    setDialMark('scifi');
+    addLog(
+      `${CAPER.title} is done! The storm jars catch ${CAPER.charges} charges (${state.jars} / ${JAR_CAP}). +${CAPER.finishApplause} Applause. The Room Dial spins to ${PALETTES.scifi.title}. Take ${VAT_CHARGES} charges to the Theatre.`,
+    );
+  }
+  refreshHud();
+}
+
+// Mother's vat: two storm charges and 12 game minutes wake the Stitched Colossus.
+type VatState = 'idle' | 'busy' | 'ready' | 'born';
+function vatState(): VatState {
+  if (state.colossus) return 'born';
+  if (state.vatReadyAt === null) return 'idle';
+  return state.vatReadyAt > state.elapsed ? 'busy' : 'ready';
+}
+
+function useVat(): void {
+  const st = vatState();
+  if (st === 'born') {
+    addLog('The Stitched Colossus is awake and stands before the dais.');
+  } else if (st === 'busy') {
+    addLog(`Mother's vat is still brewing. Ready in ${formatMMSS(state.vatReadyAt! - state.elapsed)}.`);
+  } else if (st === 'ready') {
+    state.colossus = true;
+    state.applause = Math.min(APPLAUSE_MAX, state.applause + 1);
+    addLog("You wake the Stitched Colossus! It steps out of Mother's vat. +1 Applause.");
+  } else if (state.jars < VAT_CHARGES) {
+    addLog(`Mother's vat needs ${VAT_CHARGES} storm charges (you have ${state.jars} / ${JAR_CAP}). Finish ${CAPER.title} first.`);
+  } else {
+    state.jars -= VAT_CHARGES;
+    state.vatReadyAt = state.elapsed + VAT_MINUTES;
+    addLog(
+      `You pour ${VAT_CHARGES} storm charges into Mother's vat. The Stitched Colossus will be ready in ${VAT_MINUTES} game minutes (at ${formatDayClock(state.vatReadyAt)}).`,
+    );
+  }
+  refreshHud();
+}
+
+function tablePrompt(): string {
+  if (state.caper === 'idle') return `E — Plan ${CAPER.title} aloud (+${CAPER.planApplause} Applause)`;
+  if (state.caper === 'active') return `${CAPER.title}: ${jobsDoneCount()} / ${CAPER.jobs.length} jobs done — the board lists them`;
+  return `${CAPER.title} is done — the storm jars are charged`;
+}
+
+function vatPrompt(): string {
+  const st = vatState();
+  if (st === 'born') return 'The Stitched Colossus is awake';
+  if (st === 'busy') return `Mother's vat is brewing — Stitched Colossus ready in ${formatMMSS(state.vatReadyAt! - state.elapsed)}`;
+  if (st === 'ready') return 'E — Wake the Stitched Colossus';
+  if (state.jars < VAT_CHARGES) return `Mother's vat needs ${VAT_CHARGES} storm charges (you have ${state.jars} / ${JAR_CAP})`;
+  return `E — Pour ${VAT_CHARGES} storm charges into Mother's vat (${VAT_MINUTES} min)`;
+}
+
 function exitThroughDoor(zone: Zone): void {
-  if (!state.inHinge) return;
+  if (!state.inHinge || state.room !== 'hall') return;
   const door = HALL_DOORS.find((d) => d.zone === zone);
   applyZone(zone);
   player.camPitch = 0.5;
@@ -921,11 +1195,27 @@ function computePrompt(): Prompt | null {
     };
   }
   if (state.inHinge) {
-    const d = nearHallDoor();
-    if (d) return { text: `Walk through the ${d.name} to ${d.where}`, tone: 'ok' };
-    if (nearDial()) return { text: `E — Turn the Room Dial (now set to ${PALETTES[state.dialZone].title})`, tone: 'ok' };
-    return { text: 'Hinge Hall — walk out the Brass, Glass, or Rune Door to enter the town', tone: 'ok' };
+    if (state.room === 'hall') {
+      const d = nearHallDoor();
+      if (d) return { text: `Walk through the ${d.name} to ${d.where}`, tone: 'ok' };
+      if (nearInnerDoor()) {
+        const mark = state.dialMark;
+        if (isLabRoom(mark)) return { text: `E — Walk through the inner door into the ${ROOM_NAMES[mark]}`, tone: 'ok' };
+        return { text: 'Inner door to the lab rooms is closed — turn the Room Dial to Map Room or Theatre', tone: 'warn' };
+      }
+      if (nearDial()) return { text: `E — Turn the Room Dial (now set to ${dialLabel(state.dialMark)})`, tone: 'ok' };
+      return { text: 'Hinge Hall — walk out the Brass, Glass, or Rune Door to enter the town', tone: 'ok' };
+    }
+    if (nearRoomDoor()) return { text: 'Walk through the door to the Hinge Hall', tone: 'ok' };
+    if (state.room === 'map' && nearMapTable()) return { text: tablePrompt(), tone: 'ok' };
+    if (state.room === 'theatre' && nearVat()) return { text: vatPrompt(), tone: 'ok' };
+    return {
+      text: state.room === 'map' ? 'Map Room — stand at the town model to plot the caper' : "Theatre — stand before Mother's vat on the dais",
+      tone: 'ok',
+    };
   }
+  const job = jobHere();
+  if (job) return { text: `E — ${job.action} (${job.where})`, tone: 'ok' };
   const pk = nearestPickup();
   if (pk) return { text: `E — Take ${pk.pickup.name} from the ${pk.pickup.source}`, tone: 'ok' };
   const g = nearestGate();
@@ -979,8 +1269,45 @@ function computePrompt(): Prompt | null {
   return null;
 }
 
+function renderLabHud(): void {
+  const pips = Array.from({ length: APPLAUSE_MAX }, (_, i) => `<i class="pip${i < state.applause ? ' on' : ''}"></i>`).join('');
+  const jars = Array.from({ length: JAR_CAP }, (_, i) => `<i class="pip jar${i < state.jars ? ' on' : ''}"></i>`).join('');
+  const jobs = CAPER.jobs
+    .map(
+      (j) =>
+        `<span class="lab-job${state.caperJobs[j.zone] ? ' done' : ''}" style="--c:${j.color}" title="${j.place}">${
+          j.zone === 'modern' ? 'M' : j.zone === 'scifi' ? 'S' : 'F'
+        }</span>`,
+    )
+    .join('');
+  const st = vatState();
+  const vatText =
+    st === 'born'
+      ? 'Colossus awake'
+      : st === 'busy'
+        ? `brewing · ${formatMMSS(state.vatReadyAt! - state.elapsed)}`
+        : st === 'ready'
+          ? 'ready · wake him'
+          : 'idle';
+  const stageText =
+    state.caper === 'idle'
+      ? 'not planned · Map Room'
+      : state.caper === 'active'
+        ? `in progress · ${jobsDoneCount()} / ${CAPER.jobs.length} jobs`
+        : 'done · jars charged';
+  labHud.innerHTML =
+    `<div class="lab-row"><span class="lab-k">Applause</span><span class="pips">${pips}</span><span class="lab-v">${
+      state.applause > 0 ? applauseTitle(state.applause) : '—'
+    }</span></div>` +
+    `<div class="lab-row"><span class="lab-k">Storm jars</span><span class="pips">${jars}</span><span class="lab-v">${state.jars} / ${JAR_CAP}</span></div>` +
+    `<div class="lab-row"><span class="lab-k">Caper 1</span><span class="lab-jobs">${jobs}</span><span class="lab-v">${stageText}</span></div>` +
+    `<div class="lab-row"><span class="lab-k">Mother's vat</span><span class="lab-v">${vatText}</span></div>`;
+  applauseHint.textContent = `${state.applause} / ${APPLAUSE_MAX}`;
+}
+
 function tickHud(prompt: Prompt | null): void {
   clockTime.textContent = `Day ${dayNumber(state.elapsed)} · ${formatDayClock(state.elapsed)}`;
+  renderLabHud();
   const dark = isDark(state.elapsed);
   clockPhase.textContent = dark ? 'DARK' : 'LIGHT';
   clockPhase.classList.toggle('dark', dark);
@@ -999,12 +1326,23 @@ function tickHud(prompt: Prompt | null): void {
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
     b.classList.toggle('active', Number(b.dataset.speed) === state.speed);
   });
-  gatesTitle.textContent = state.inHinge ? 'Hinge doors' : 'Gates in this zone';
+  gatesTitle.textContent = state.inHinge ? (state.room === 'hall' ? 'Hinge doors' : `${ROOM_NAMES[state.room]} doors`) : 'Gates in this zone';
   if (state.inHinge) {
-    gatesEl.innerHTML = HALL_DOORS.map(
-      (d) =>
-        `<div class="gate-row open"><div><strong>${d.name}</strong> → ${PALETTES[d.zone].title}</div><div class="gate-state">${d.where} · walk out</div></div>`,
-    ).join('');
+    if (state.room === 'hall') {
+      const mark = state.dialMark;
+      gatesEl.innerHTML =
+        HALL_DOORS.map(
+          (d) =>
+            `<div class="gate-row open"><div><strong>${d.name}</strong> → ${PALETTES[d.zone].title}</div><div class="gate-state">${d.where} · walk out</div></div>`,
+        ).join('') +
+        `<div class="gate-row${isLabRoom(mark) ? ' open' : ''}"><div><strong>Inner door</strong> → ${
+          isLabRoom(mark) ? ROOM_NAMES[mark] : 'Map Room / Theatre'
+        }</div><div class="gate-state">${
+          isLabRoom(mark) ? 'open · walk through' : `closed · dial is on ${PALETTES[state.dialZone].title}`
+        }</div></div>`;
+    } else {
+      gatesEl.innerHTML = `<div class="gate-row open"><div><strong>Door to Hall</strong> → Hinge Hall</div><div class="gate-state">south wall · walk out</div></div>`;
+    }
   } else {
     gatesEl.innerHTML = GATES.filter((g) => g.link.includes(state.zone))
       .map((g) => {
@@ -1107,17 +1445,44 @@ function completeCrossing(): void {
 function interact(): void {
   if (state.shopOpen || state.handoffOpen || state.channel || state.downed) return;
   if (state.inHinge) {
-    const d = atHallDoor() ?? nearHallDoor(2.4);
-    if (d) {
-      exitThroughDoor(d.zone);
+    if (state.room === 'hall') {
+      const d = atHallDoor() ?? nearHallDoor(2.4);
+      if (d) {
+        exitThroughDoor(d.zone);
+        return;
+      }
+      const mark = state.dialMark;
+      if (nearInnerDoor() && isLabRoom(mark)) {
+        enterRoom(mark);
+        return;
+      }
+      if (nearDial()) {
+        cycleDial();
+        return;
+      }
+      addLog('Hinge Hall: walk out the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy). Set the Room Dial to Map Room or Theatre to open the inner door.');
+      refreshHud();
       return;
     }
-    if (nearDial()) {
-      cycleDial();
+    if (nearRoomDoor()) {
+      toHall(state.room);
       return;
     }
-    addLog('Hinge Hall: walk through the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy). The Room Dial is in the center.');
+    if (state.room === 'map' && nearMapTable()) {
+      planCaper();
+      return;
+    }
+    if (state.room === 'theatre' && nearVat()) {
+      useVat();
+      return;
+    }
+    addLog(state.room === 'map' ? 'Map Room: stand at the town model table to plan the caper.' : "Theatre: stand before Mother's vat on the dais.");
     refreshHud();
+    return;
+  }
+  const job = jobHere();
+  if (job) {
+    doCaperJob(job);
     return;
   }
   const pk = nearestPickup();
@@ -1604,6 +1969,7 @@ dom.addEventListener(
 // ----- Start -----
 addLog('Breachline — Hinge start. You are Doctor Lazarus Marrow in the Hinge Hall.');
 addLog('Walk through the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy) to step out into the town.');
+addLog('Lab: set the Room Dial to Map Room or Theatre to open the inner door on the north-east wall. Plan The Borrowed Thunder in the Map Room, then do the three glowing jobs in the town.');
 addLog('In town: buy gear at the Market shop (L5), take the keys from their landmarks, and use the breaches.');
 addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always open; the hazard hurts without its ward).');
 addLog('Health 100. Hazard: 10 health/s. Zero health: downed 30 s, then wake at the zone shop (R16, R19–R20).');
@@ -1652,9 +2018,17 @@ function stepGame(dt: number): void {
       player.update(dt, input);
     }
     if (state.inHinge) {
-      // Stepping into a doorway walks you out to that layer's front (Brass / Glass / Rune Door).
-      const out = atHallDoor();
-      if (out) exitThroughDoor(out.zone);
+      // Stepping into a doorway walks you out: layer doors and the inner door in the Hall, the south door in a lab room.
+      if (state.room === 'hall') {
+        const mark = state.dialMark;
+        if (atInnerDoor() && isLabRoom(mark)) enterRoom(mark);
+        else {
+          const out = atHallDoor();
+          if (out) exitThroughDoor(out.zone);
+        }
+      } else if (atRoomDoor()) {
+        toHall(state.room);
+      }
     } else {
       // R16 hazard damage. R13: damage cancels a crossing.
       const hz = hazardExposure();
@@ -1719,9 +2093,25 @@ if (import.meta.env.DEV) {
       enter: enterHinge,
       exitTo: exitThroughDoor,
       dial: cycleDial,
+      setDial: setDialMark,
       doors: HALL_DOOR_WORLD,
       dialWorld: HALL_DIAL_WORLD,
+      innerDoor: { world: INNER_DOOR_WORLD, inside: INNER_DOOR_INSIDE },
       start: hallWorld(HALL_START.x, HALL_START.z),
+    },
+    lab: {
+      enter: enterRoom,
+      hall: toHall,
+      plan: planCaper,
+      job: (zone: Zone) => {
+        const j = CAPER.jobs.find((x) => x.zone === zone);
+        if (j) doCaperJob(j);
+      },
+      vat: useVat,
+      mapTable: MAP_TABLE,
+      vatStand: VAT_WORLD,
+      roomStart: (room: LabRoom) => roomWorld(room, ROOM_START.x, ROOM_START.z),
+      jobSpots: CAPER.jobs.map((j) => ({ zone: j.zone, x: j.x, z: j.z })),
     },
     HINGE_STAND,
     canStand,
@@ -1738,16 +2128,24 @@ function renderFrame(dtRaw: number, timeSec: number): void {
     sendPresence();
   }
   const dark = isDark(state.elapsed);
+  const dtGame = state.paused ? 0 : dtRaw;
   if (state.inHinge) {
     if (lastSkyKey !== 'hinge') applyHingeSky();
-    hinge.update(timeSec, state.paused ? 0 : dtRaw);
+    hinge.update(timeSec, dtGame);
+    if (state.room === 'map') {
+      mapRoom.update(timeSec, dtGame, state.elapsed, { stage: state.caper, jobs: state.caperJobs });
+    } else if (state.room === 'theatre') {
+      const st = vatState();
+      theatre.update(timeSec, dtGame, { busy: st === 'busy' || st === 'ready', ready: st === 'ready', born: state.colossus });
+    }
   } else {
     if (`${state.zone}:${dark ? 'dark' : 'light'}` !== lastSkyKey) applySky(state.zone, dark);
-    zoneWorlds[state.zone].update(timeSec, state.paused ? 0 : dtRaw, dark);
+    zoneWorlds[state.zone].update(timeSec, dtGame, dark);
     const gateActive: Record<string, boolean> = {};
     for (const g of GATES) gateActive[g.id] = gateReadiness(g).ready;
     for (const z of ZONE_ORDER) gateMarkers[z].update(timeSec, gateActive);
     for (const pv of pickupVisuals) if (!pv.taken) pv.update(timeSec);
+    for (const jm of jobMarkers) jm.marker.update(timeSec, state.caper === 'active' && !state.caperJobs[jm.job.zone]);
   }
   tickHud(computePrompt());
   if (uiDirty) {

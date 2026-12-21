@@ -188,12 +188,35 @@ Checks in the local browser (Dec 21, 2026):
 
 Screenshot: `docs/screenshots/hinge-hall.png` (1280 x 720 PNG: Hall start view with Doctor Marrow, the Room Dial, the Glass Door, and the HUD door list).
 
+## Hinge lab: Map Room, Theatre, and The Borrowed Thunder (Dec 21, 2026)
+
+Next step of `planning/13-evil-lab.md` (H3, H5, H7) and the first plan-and-run loop from `planning/14-capers.md` (Caper 1). The lab rooms sit in their own spaces, far from the Hall and the town map.
+
+- **Room Dial, five marks** (`src/scene/hinge.ts`, `src/data/lab.ts`): the dial now has three layer marks on the outer ring (Modern, Sci-fi, Fantasy) and two room marks on the inner ring (Map Room, Theatre). Press E to turn it: Modern, Sci-fi, Fantasy, Map Room, Theatre. Layer marks set the purse highlight and keep the inner door closed. Room marks open the inner door and keep the layer focus.
+- **Inner door** on the north-east diagonal wall of the Hall: iron frame, two leaves that swing open on a room mark, warm light behind them, a ROOMS board, and a point light. The old north-east sconce is removed. Walk into the open inner door (or press E near it) to enter the room set on the dial. Each room has a south door back to the Hall; you come back out at the inner door. The Hall door panel lists the inner door and its state.
+- **Map Room** (`src/scene/lab.ts`, space at (60, −230)): round room with a red rug ring, dark teal walls with wainscot and brass rail, oculus light, ladder, globe, lamp stands and a side table with rolled maps. In the center is a turntable with the town model: districts, river, bay, landmark pegs, gate dots and the Hinge marker (red drop in a white ring). Three boards: **Caper board** (north wall, redrawn as the caper changes), **Gate clocks** (east wall, live countdowns for the three timed gates), and **Cover board** (west wall, the three charity fronts and their bogeymen).
+- **Theatre** (`src/scene/lab.ts`, space at (−60, −230)): box room with stone tile floor, wainscot and brass rail, gallery ledges, chandelier and lectern. On the dais is **Mother, the First Vat** (glass, green fluid, name plate, glow, silhouette while brewing). A bronze lightning frame (two coil posts, arch, spark zigzags) stands over it. Six small **Chorus vats** line the east wall. A chalkboard lists the recipes. The **Stitched Colossus** (about 3.8 tall, stitched skin, dark iron belt and boots, brass shoulder plate, cyan storm heart) is hidden until the vat is woken; then he stands before the dais and sways a little.
+- **Caper 1, The Borrowed Thunder:** stand at the town model in the Map Room and press E to plan aloud (+1 Applause). Three jobs appear as glowing marks in the town: Modern (18.5, −13.6) at the clinic substation — Throw the substation feed; Sci-fi (38.6, 25.2) at the Docklands static yard — Sign for the static draw; Fantasy (13.8, −9.4) at the old forge on Foundry Row — Bless the copper rod (+1 Applause). With all three done the caper is complete: +2 storm charges (jars hold 3), +1 Applause, and the Room Dial spins to Sci-fi.
+- **Mother's vat:** with 2 storm charges, press E before the vat to pour them in. The vat brews for 12 game minutes with the silhouette inside. When it is ready, press E again to wake the Stitched Colossus (+1 Applause).
+- **Applause and storm jars:** new HUD section **Evil plans** with Applause pips (1 Chuckle, 2 Cackle, 3 Peal, 4 Ovation, 5 The Marrow Laugh), storm jar pips (n / 3), the three **Caper 1** job letters (M, S, F), and Mother's vat state.
+- **Build guesses:** room spaces at (60, −230) and (−60, −230); room walk rules (Map Room: round wall, table keepout; Theatre: dais edge, Chorus vat row, lectern); room cameras; job spot positions; the 12-minute vat time; a cap of 3 storm jars; a vat cap of one Colossus.
+- **Dev hooks:** `__breachline.hinge.setDial`, `__breachline.hinge.innerDoor`, `__breachline.lab` (`enter`, `hall`, `plan`, `job`, `vat`, `mapTable`, `vatStand`, `roomStart`, `jobSpots`).
+
+Checks in the local browser (Dec 21, 2026):
+
+- Clean reload starts in the Hall as before; the Hall view shows the inner door at the north-east wall with the ROOMS board, closed on a layer mark and open on a room mark. `npm run build` passes (tsc + vite), no console errors.
+- Full loop with the game hooks: turn the dial to Map Room, walk through the inner door, plan the caper (+1 Applause, caper active), walk out the south door back to the Hall, then do the three town jobs in Modern, Sci-fi and Fantasy. After the third job: caper done, jars 2 / 3, Applause 3, Room Dial on Sci-fi.
+- In the Theatre: pour 2 charges (jars 0, 12:00 countdown), skip time with the clock, wake the Colossus (+1 Applause) and see him before the dais.
+- Screenshots: `docs/screenshots/hinge-map-room.png` (Map Room with the caper board at 1 / 3 jobs and the town model), `docs/screenshots/hinge-theatre.png` (Theatre with the woken Stitched Colossus, Mother's vat, the lightning posts and the Chorus vats), both 1280 x 720 PNG.
+- Not checked with real key presses: walking the rooms and town by hand (movement uses the same code as the Hall, checked with `placeAt` + `tick`).
+
 ## Build order after this
 
 1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).
 2. ~~Two-client test for hand-off (R12). First try two browser tabs on one PC.~~ Done as a local two-tab test (see the hand-off section above). Real network multiplayer is still open.
 3. ~~Shop jobs and ranks 2–3.~~ Done (see the shop jobs section above).
 3b. ~~Hinge start: Hall, three front doors, scientist look, Hinge front in town.~~ Done (see the Hinge Hall start section above).
+3c. ~~Hinge lab: Map Room, Theatre, Room Dial room marks, inner door, Caper 1 The Borrowed Thunder, storm jars, Applause, Mother's vat and the Stitched Colossus.~~ Done (see the Hinge lab section above).
 4. Heat and guards.
 5. "The Quiet Ledger" mission steps.
 6. WorldSmith batch 2 and licence check (W6).

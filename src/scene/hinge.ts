@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Zone } from '../data/town';
 import { HINGE_FRONT, HINGE_SIZE, HINGE_STAFF_DOOR } from '../data/world';
 import { makeGlowTexture } from './textures';
+import { DIAL_MARKS, isLabRoom, type DialMark, type LabRoom } from '../data/lab';
 
 // ----- Hinge Hall layout (planning/13-evil-lab.md) -----
 // The Hall sits in its own space, far from the town, so it does not touch the town map (R1 stays intact).
@@ -56,7 +57,18 @@ export const HALL_DOORS: HallDoor[] = [
   },
 ];
 
-const DIAL_ORDER: Zone[] = ['modern', 'scifi', 'fantasy'];
+// Room Dial marks (H3, H4): three layer marks on the outer ring, two room marks on the inner ring.
+const MARK_ANGLES: Record<DialMark, number> = {
+  modern: 0,
+  scifi: (2 * Math.PI) / 3,
+  fantasy: (4 * Math.PI) / 3,
+  map: Math.PI / 3,
+  theatre: Math.PI,
+};
+const ROOM_MARK_COLORS: Record<LabRoom, string> = { map: '#8fe0cc', theatre: '#9fdf80' };
+
+// The inner door on the north-east diagonal wall opens onto the room mark set on the Room Dial.
+export const INNER_DOOR = { lx: 5.91, lz: -5.91, insideLx: 4.2, insideLz: -4.2 };
 
 export function hallWorld(lx: number, lz: number): { x: number; z: number } {
   return { x: HALL_ORIGIN.x + lx, z: HALL_ORIGIN.z + lz };
@@ -75,7 +87,7 @@ export function hallWalkable(x: number, z: number): boolean {
 
 // ----- Canvas helpers -----
 
-function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
+export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -87,7 +99,7 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D,
   return tex;
 }
 
-interface LabelLine {
+export interface LabelLine {
   text: string;
   size: number;
   color: string;
@@ -95,7 +107,7 @@ interface LabelLine {
   italic?: boolean;
 }
 
-function makeLabelTexture(lines: LabelLine[], w: number, h: number, bg: string, border?: string): THREE.CanvasTexture {
+export function makeLabelTexture(lines: LabelLine[], w: number, h: number, bg: string, border?: string): THREE.CanvasTexture {
   return canvasTexture(w, h, (g) => {
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
@@ -375,7 +387,7 @@ function buildHallDoor(door: HallDoor, glowTex: THREE.Texture, seed: number): { 
 
 export interface HingeHall {
   group: THREE.Group;
-  setDial(zone: Zone): void;
+  setDial(mark: DialMark): void;
   update(timeSec: number, dt: number): void;
 }
 
@@ -527,16 +539,67 @@ export function buildHingeHall(): HingeHall {
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), brassMat);
   knob.position.y = 0.04;
   dialGroup.add(knob);
-  const markMats: THREE.MeshStandardMaterial[] = [];
-  DIAL_ORDER.forEach((z, i) => {
-    const a = (i * Math.PI * 2) / 3;
-    const door = HALL_DOORS.find((d) => d.zone === z)!;
-    const mat = new THREE.MeshStandardMaterial({ color: door.color, emissive: door.color, emissiveIntensity: 0.35, roughness: 0.4 });
-    markMats.push(mat);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 10), mat);
-    orb.position.set(Math.sin(a) * 0.5, 1.06, Math.cos(a) * 0.5);
+  const markMats: Partial<Record<DialMark, THREE.MeshStandardMaterial>> = {};
+  for (const mark of DIAL_MARKS) {
+    const a = MARK_ANGLES[mark];
+    const isRoom = isLabRoom(mark);
+    const color = isRoom ? ROOM_MARK_COLORS[mark] : HALL_DOORS.find((d) => d.zone === mark)!.color;
+    const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.4 });
+    markMats[mark] = mat;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(isRoom ? 0.075 : 0.095, 14, 10), mat);
+    const radius = isRoom ? 0.34 : 0.5;
+    orb.position.set(Math.sin(a) * radius, 1.06, Math.cos(a) * radius);
     dialGroup.add(orb);
-  });
+  }
+
+  // ----- Inner door (north-east diagonal wall): opens onto the room mark set on the Room Dial (H3) -----
+  const innerDoor = new THREE.Group();
+  innerDoor.position.set(INNER_DOOR.lx, 0, INNER_DOOR.lz);
+  innerDoor.rotation.y = Math.atan2(-INNER_DOOR.lx, -INNER_DOOR.lz);
+  group.add(innerDoor);
+  const innerFrameMat = std('#3a3f42', { roughness: 0.55, metalness: 0.5 });
+  const innerBrass = std('#b48d45', { metalness: 0.75, roughness: 0.32 });
+  box(0.32, 3.5, 0.44, innerFrameMat, -1.1, 1.75, 0.1, innerDoor);
+  box(0.32, 3.5, 0.44, innerFrameMat, 1.1, 1.75, 0.1, innerDoor);
+  box(2.52, 0.36, 0.48, innerFrameMat, 0, 3.66, 0.1, innerDoor);
+  // Warm light behind the door leaves, shown when the door is open.
+  const innerGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.95, 3.1),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.84, 0.58), transparent: true, opacity: 0, side: THREE.DoubleSide }),
+  );
+  innerGlow.position.set(0, 1.62, 0.02);
+  innerGlow.visible = false;
+  innerDoor.add(innerGlow);
+  const innerLeaves: Array<{ pivot: THREE.Group; side: number }> = [];
+  const innerLeafMat = std('#28333a', { roughness: 0.5, metalness: 0.55 });
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.97, 0, 0.12);
+    innerDoor.add(pivot);
+    box(0.94, 3.06, 0.1, innerLeafMat, -side * 0.47, 1.56, 0, pivot);
+    box(0.9, 0.12, 0.04, innerBrass, -side * 0.47, 2.72, 0.07, pivot);
+    box(0.9, 0.12, 0.04, innerBrass, -side * 0.47, 0.42, 0.07, pivot);
+    innerLeaves.push({ pivot, side });
+  }
+  const roomBoardTex = makeLabelTexture(
+    [
+      { text: 'ROOMS', size: 46, color: '#f0c96a' },
+      { text: 'Map Room · Theatre — set the Room Dial', size: 22, color: '#eadfc8', bold: false },
+    ],
+    760,
+    200,
+    '#120d09',
+    '#8a6a32',
+  );
+  const roomBoard = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 0.68),
+    new THREE.MeshStandardMaterial({ map: roomBoardTex, emissiveMap: roomBoardTex, emissive: '#ffffff', emissiveIntensity: 0.5, roughness: 0.7 }),
+  );
+  roomBoard.position.set(0, 4.28, 0.24);
+  innerDoor.add(roomBoard);
+  const innerLight = new THREE.PointLight('#ffd9a0', 6, 7, 2);
+  innerLight.position.set(0, 3.2, 1.0);
+  innerDoor.add(innerLight);
 
   // ----- Three-Faced Bust (south-west diagonal wall) -----
   {
@@ -646,12 +709,9 @@ export function buildHingeHall(): HingeHall {
     });
   }
 
-  // ----- Wall sconces on the two north diagonals, lamp posts by the start -----
+  // ----- Wall sconce on the north-west diagonal, lamp posts by the start -----
   {
-    const sconceSpots: Array<[number, number]> = [
-      [-5.95, -5.95],
-      [5.95, -5.95],
-    ];
+    const sconceSpots: Array<[number, number]> = [[-5.95, -5.95]];
     for (const [x, z] of sconceSpots) {
       box(0.26, 0.5, 0.26, brassMat, x, 3.0, z);
       const orb = new THREE.Mesh(
@@ -728,14 +788,17 @@ export function buildHingeHall(): HingeHall {
   motes.frustumCulled = false;
   group.add(motes);
 
+  let innerOpen = 0;
+  let innerTarget = 0;
   const hall: HingeHall = {
     group,
-    setDial(zone: Zone): void {
-      const idx = Math.max(0, DIAL_ORDER.indexOf(zone));
-      markMats.forEach((m, i) => {
-        m.emissiveIntensity = i === idx ? 2.6 : 0.3;
-      });
-      pointer.userData.target = (idx * Math.PI * 2) / 3;
+    setDial(mark: DialMark): void {
+      for (const m of DIAL_MARKS) {
+        const mat = markMats[m];
+        if (mat) mat.emissiveIntensity = m === mark ? 2.6 : 0.3;
+      }
+      pointer.userData.target = MARK_ANGLES[mark];
+      innerTarget = isLabRoom(mark) ? 1 : 0;
     },
     update(timeSec: number, dt: number): void {
       for (const fn of anim) fn(timeSec);
@@ -743,6 +806,10 @@ export function buildHingeHall(): HingeHall {
       let diff = target - pointer.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       pointer.rotation.y += diff * Math.min(1, dt * 6 + 0.02);
+      innerOpen += (innerTarget - innerOpen) * Math.min(1, dt * 5 + 0.02);
+      for (const l of innerLeaves) l.pivot.rotation.y = l.side * 1.2 * innerOpen;
+      (innerGlow.material as THREE.MeshBasicMaterial).opacity = 0.9 * innerOpen;
+      innerGlow.visible = innerOpen > 0.02;
       for (let i = 0; i < moteCount; i++) {
         const ph = motePhase[i];
         motePos[i * 3] = moteBase[i * 3] + Math.sin(timeSec * 0.35 + ph) * 0.5;
