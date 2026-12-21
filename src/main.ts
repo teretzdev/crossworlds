@@ -21,7 +21,12 @@ import {
 import { GATE_POS, KEY_PICKUPS, LANDMARK_POS, SPAWN } from './data/world';
 import {
   CHANNEL_SECONDS,
+  DOWNED_SECONDS,
+  FALL_CURRENCY_LOSS,
+  HAZARD_DPS,
+  HAZARD_RADIUS,
   KEY_RECHARGE_MINUTES,
+  MAX_HEALTH,
   dayNumber,
   formatDayClock,
   formatMMSS,
@@ -47,6 +52,11 @@ const bannerTitle = el<HTMLDivElement>('#bannerTitle');
 const bannerSub = el<HTMLDivElement>('#bannerSub');
 const clockTime = el<HTMLDivElement>('#clockTime');
 const clockPhase = el<HTMLDivElement>('#clockPhase');
+const healthRow = el<HTMLDivElement>('#healthRow');
+const healthFill = el<HTMLElement>('#healthFill');
+const healthNum = el<HTMLSpanElement>('#healthNum');
+const downedBanner = el<HTMLDivElement>('#downedBanner');
+const downedSub = el<HTMLDivElement>('#downedSub');
 const pauseBtn = el<HTMLButtonElement>('#pauseBtn');
 const moneyEl = el<HTMLDivElement>('#money');
 const bagEl = el<HTMLDivElement>('#bag');
@@ -75,6 +85,9 @@ const state = {
   bag: [] as Stack[],
   shopOpen: false,
   channel: null as { gateId: string; left: number } | null,
+  health: MAX_HEALTH,
+  downed: null as { left: number } | null,
+  hazardHit: null as string | null, // unstable gate id whose hazard is hurting the player now
   keyReadyAt: {} as Record<string, number>, // key item id -> game minute when it is charged again
   log: [] as string[],
 };
@@ -212,6 +225,45 @@ function keyWhere(g: GateDef): string {
   return KEY_PICKUPS.find((p) => p.id === g.keyItem)?.source ?? 'its landmark';
 }
 
+// R16: an unstable gate's hazard hurts in its own zone near the gate, unless the ward is in the bag.
+function hazardExposure(): GateDef | null {
+  if (state.downed || state.shopOpen) return null;
+  for (const g of GATES) {
+    if (g.kind !== 'unstable' || !g.hazard || !g.hazardZone) continue;
+    if (g.hazardZone !== state.zone || hasWard(g)) continue;
+    const p = GATE_POS[g.id];
+    if (Math.hypot(player.x - p.x, player.z - p.z) <= HAZARD_RADIUS) return g;
+  }
+  return null;
+}
+
+function goDown(g: GateDef): void {
+  if (state.downed) return;
+  state.health = 0;
+  state.channel = null;
+  state.downed = { left: DOWNED_SECONDS };
+  player.setDowned(true);
+  addLog(`You are downed by ${g.hazard}. No teammate nearby: you wake at the shop in ${DOWNED_SECONDS} s (R19–R20).`);
+  refreshHud();
+}
+
+// R20: wake at the breacher shop of the zone where you fell. Keep the bag, lose 10% of that zone's money.
+function wakeAtShop(): void {
+  const zone = state.zone;
+  const loss = Math.floor(state.currencies[zone] * FALL_CURRENCY_LOSS);
+  state.currencies[zone] -= loss;
+  state.downed = null;
+  state.hazardHit = null;
+  state.channel = null;
+  state.health = MAX_HEALTH;
+  player.setDowned(false);
+  player.placeAt(LANDMARK_POS.shop.x, LANDMARK_POS.shop.z + 2.2);
+  addLog(
+    `You wake at ${SHOPS[zone].name} in ${PALETTES[zone].title}. Lost ${moneyLabel(zone, loss)} (10%) and kept your bag (R20).`,
+  );
+  refreshHud();
+}
+
 function gateReadiness(g: GateDef): GateReadiness {
   if (g.kind === 'timed') {
     const st = gateStatus(g, state.elapsed);
@@ -228,7 +280,9 @@ function gateReadiness(g: GateDef): GateReadiness {
   }
   if (g.kind === 'unstable') {
     const wardName = WARD_KINDS[g.ward ?? ''] ?? 'ward';
-    if (!hasWard(g)) return { open: true, ready: false, status: `ALWAYS OPEN · hazard: ${g.hazard} · needs ${wardName}` };
+    if (!hasWard(g)) {
+      return { open: true, ready: false, status: `ALWAYS OPEN · hazard: ${g.hazard} · needs ${wardName} (${HAZARD_DPS} health/s)` };
+    }
     return { open: true, ready: true, status: `ALWAYS OPEN · ward ready (${g.hazard})` };
   }
   return { open: false, ready: false, status: 'crew gate · not in this build' };
@@ -296,6 +350,7 @@ function applySky(zone: Zone, dark: boolean): void {
 
 function applyZone(zone: Zone): void {
   state.zone = zone;
+  state.hazardHit = null;
   for (const z of ZONE_ORDER) zoneWorlds[z].group.visible = z === zone;
   const a = zoneWorlds[zone].atmosphere;
   applySky(zone, isDark(state.elapsed));
@@ -351,6 +406,14 @@ interface Prompt {
 
 function computePrompt(): Prompt | null {
   if (state.shopOpen) return null;
+  if (state.downed) {
+    const left = Math.max(0, state.downed.left);
+    return {
+      text: `DOWNED — no teammate nearby. You wake at the shop in ${left.toFixed(1)} s (R19–R20)`,
+      progress: 1 - left / DOWNED_SECONDS,
+      tone: 'warn',
+    };
+  }
   if (state.channel) {
     const g = GATES.find((x) => x.id === state.channel!.gateId)!;
     return {
@@ -376,11 +439,20 @@ function computePrompt(): Prompt | null {
     if (g.kind === 'keyed' && keyCooldownLeft(g) > 0) {
       return { text: `${g.id} ${g.name} — ${keyName} recharging (${formatMMSS(keyCooldownLeft(g))} left)`, tone: 'warn' };
     }
-    if (g.kind === 'unstable' && !hasWard(g)) {
-      return { text: `${g.id} ${g.name} is OPEN — hazard: ${g.hazard}. You need the ${wardName} (${wardShopWhere(g)})`, tone: 'warn' };
-    }
     if (!playerHas('stabilizer')) {
       return { text: `${g.id} ${g.name} is OPEN — you need a stabilizer (sold at the Market shop)`, tone: 'warn' };
+    }
+    if (g.kind === 'unstable' && !hasWard(g)) {
+      if (g.hazardZone === state.zone) {
+        return {
+          text: `${g.id} ${g.name} — ${g.hazard} is hurting you! You need the ${wardName} (${wardShopWhere(g)}) to cross.`,
+          tone: 'warn',
+        };
+      }
+      return {
+        text: `E — Cross ${g.id} ${g.name} → ${PALETTES[other].title} (no ${wardName}: ${g.hazard} hurts on the far side)`,
+        tone: 'warn',
+      };
     }
     const suffix =
       g.kind === 'timed'
@@ -399,6 +471,17 @@ function tickHud(prompt: Prompt | null): void {
   const dark = isDark(state.elapsed);
   clockPhase.textContent = dark ? 'DARK' : 'LIGHT';
   clockPhase.classList.toggle('dark', dark);
+  const hp = Math.ceil(state.health);
+  healthNum.textContent = `${hp} / ${MAX_HEALTH}`;
+  healthFill.style.width = `${Math.max(0, Math.min(100, (state.health / MAX_HEALTH) * 100))}%`;
+  healthRow.classList.toggle('low', state.health <= 30 && !state.downed);
+  healthRow.classList.toggle('down', !!state.downed);
+  if (state.downed) {
+    downedBanner.classList.remove('hidden');
+    downedSub.textContent = `No teammate nearby. You wake at the shop in ${Math.max(0, state.downed.left).toFixed(1)} s.`;
+  } else {
+    downedBanner.classList.add('hidden');
+  }
   pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
     b.classList.toggle('active', Number(b.dataset.speed) === state.speed);
@@ -433,7 +516,6 @@ function tickHud(prompt: Prompt | null): void {
 function crossBlockReason(g: GateDef): string | null {
   const readiness = gateReadiness(g);
   const keyName = KEY_KINDS[g.keyItem ?? ''] ?? 'key';
-  const wardName = WARD_KINDS[g.ward ?? ''] ?? 'ward';
   if (g.kind === 'timed' && !readiness.open) {
     return `${g.id} ${g.name} is closed. Next window in ${formatMMSS(gateStatus(g, state.elapsed).nextIn)}.`;
   }
@@ -442,9 +524,6 @@ function crossBlockReason(g: GateDef): string | null {
   }
   if (g.kind === 'keyed' && keyCooldownLeft(g) > 0) {
     return `${g.id} ${g.name}: the ${keyName} is recharging (${formatMMSS(keyCooldownLeft(g))} left).`;
-  }
-  if (g.kind === 'unstable' && !hasWard(g)) {
-    return `${g.id} ${g.name} has ${g.hazard}. You need the ${wardName} (${wardShopWhere(g)}) to cross safely.`;
   }
   if (!playerHas('stabilizer')) {
     return `You need a stabilizer to cross. Buy one at the Market shop (L5).`;
@@ -489,7 +568,7 @@ function completeCrossing(): void {
 }
 
 function interact(): void {
-  if (state.shopOpen || state.channel) return;
+  if (state.shopOpen || state.channel || state.downed) return;
   const pk = nearestPickup();
   if (pk) {
     if (!addItem(pk.pickup.id)) {
@@ -511,13 +590,17 @@ function interact(): void {
     openShop();
     return;
   }
-  addLog('Nothing here. Timed gates: B01, B03, B10. Keyed: B02, B05, B06 (take the key first). Unstable: B07–B09 (bring the ward).');
+  addLog('Nothing here. Timed: B01, B03, B10. Keyed: B02, B05, B06 (take the key first). Unstable: B07–B09 (always open; the hazard hurts without its ward).');
   refreshHud();
 }
 
 // ----- Shop actions -----
 function openShop(): void {
   state.shopOpen = true;
+  if (state.health < MAX_HEALTH && !state.downed) {
+    state.health = MAX_HEALTH;
+    addLog('Safe spot: health restored.');
+  }
   shopOverlay.classList.remove('hidden');
   renderShop(shopCard, shopVm());
 }
@@ -660,7 +743,8 @@ dom.addEventListener(
 // ----- Start -----
 addLog('Breachline — 3D slice 1b. You start in Marrow Bay (Modern).');
 addLog('Buy a stabilizer and wards at the Market shop (L5). Take each key from its landmark.');
-addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always open, need the ward).');
+addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always open; the hazard hurts without its ward).');
+addLog('Health 100. Hazard: 10 health/s. Zero health: downed 30 s, then wake at the zone shop (R16, R19–R20).');
 const requestedZone = new URLSearchParams(location.search).get('zone');
 const startZone: Zone = requestedZone === 'scifi' || requestedZone === 'fantasy' ? requestedZone : 'modern';
 applyZone(startZone);
@@ -674,20 +758,44 @@ function stepGame(dt: number): void {
     strafe: (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0),
   };
   const moving = input.forward !== 0 || input.strafe !== 0;
-  if (state.shopOpen) {
+  if (state.downed) {
     player.update(dt, { forward: 0, strafe: 0 });
-  } else if (state.channel) {
-    if (moving) {
-      addLog('Crossing cancelled: you moved.');
-      state.channel = null;
-      refreshHud();
-    } else {
-      state.channel.left -= dt;
-      if (state.channel.left <= 0) completeCrossing();
-    }
-    player.update(dt, { forward: 0, strafe: 0 });
+    state.downed.left -= dt;
+    if (state.downed.left <= 0) wakeAtShop();
   } else {
-    player.update(dt, input);
+    if (state.shopOpen) {
+      player.update(dt, { forward: 0, strafe: 0 });
+    } else if (state.channel) {
+      if (moving) {
+        addLog('Crossing cancelled: you moved.');
+        state.channel = null;
+        refreshHud();
+      } else {
+        state.channel.left -= dt;
+        if (state.channel.left <= 0) completeCrossing();
+      }
+      player.update(dt, { forward: 0, strafe: 0 });
+    } else {
+      player.update(dt, input);
+    }
+    // R16 hazard damage. R13: damage cancels a crossing.
+    const hz = hazardExposure();
+    if (hz) {
+      if (state.hazardHit !== hz.id) {
+        state.hazardHit = hz.id;
+        const wardName = WARD_KINDS[hz.ward ?? ''] ?? 'ward';
+        addLog(`Hazard: ${hz.hazard}! You have no ${wardName}. You lose ${HAZARD_DPS} health a second.`);
+      }
+      if (state.channel) {
+        addLog(`Crossing cancelled: ${hz.hazard} damage (R13).`);
+        state.channel = null;
+        refreshHud();
+      }
+      state.health = Math.max(0, state.health - HAZARD_DPS * dt);
+      if (state.health <= 0) goDown(hz);
+    } else if (state.hazardHit) {
+      state.hazardHit = null;
+    }
   }
   // Clock: day is 72 real minutes at 1x. One real second = 1/60 game minute at 1x.
   state.elapsed += (dt * state.speed) / 60;
@@ -703,26 +811,16 @@ if (import.meta.env.DEV) {
     completeCrossing,
     interact,
     gateReadiness,
+    hazardExposure,
+    GATE_POS,
+    LANDMARK_POS,
     pickupVisuals,
+    tick: simulateForTest,
   };
 }
 
-let last = performance.now();
-renderer.setAnimationLoop(() => {
-  const now = performance.now();
-  const dtRaw = Math.min(0.5, (now - last) / 1000);
-  last = now;
-  const timeSec = now / 1000;
-
-  if (!state.paused) {
-    let remaining = dtRaw;
-    while (remaining > 1e-6) {
-      const step = Math.min(0.05, remaining);
-      remaining -= step;
-      stepGame(step);
-    }
-  }
-
+// One drawn frame: camera, sky, animations, HUD and render.
+function renderFrame(dtRaw: number, timeSec: number): void {
   player.updateCamera(camera, dtRaw);
   const dark = isDark(state.elapsed);
   if (`${state.zone}:${dark ? 'dark' : 'light'}` !== lastSkyKey) applySky(state.zone, dark);
@@ -731,11 +829,41 @@ renderer.setAnimationLoop(() => {
   for (const g of GATES) gateActive[g.id] = gateReadiness(g).ready;
   for (const z of ZONE_ORDER) gateMarkers[z].update(timeSec, gateActive);
   for (const pv of pickupVisuals) if (!pv.taken) pv.update(timeSec);
-  const prompt = computePrompt();
-  tickHud(prompt);
+  tickHud(computePrompt());
   if (uiDirty) {
     refreshHud();
     uiDirty = false;
   }
   composer.render();
+}
+
+function advanceGame(dtRaw: number): void {
+  if (state.paused) return;
+  let remaining = dtRaw;
+  while (remaining > 1e-6) {
+    const step = Math.min(0.05, remaining);
+    remaining -= step;
+    stepGame(step);
+  }
+}
+
+// DEV test hook: advance the game by `seconds` of real time and draw one frame.
+// Used by browser checks while the tab is hidden and requestAnimationFrame is paused.
+function simulateForTest(seconds: number): void {
+  let remaining = seconds;
+  while (remaining > 1e-6) {
+    const step = Math.min(0.05, remaining);
+    remaining -= step;
+    stepGame(step);
+  }
+  renderFrame(0.016, performance.now() / 1000);
+}
+
+let last = performance.now();
+renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  const dtRaw = Math.min(0.5, (now - last) / 1000);
+  last = now;
+  advanceGame(dtRaw);
+  renderFrame(dtRaw, now / 1000);
 });

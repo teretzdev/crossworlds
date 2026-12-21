@@ -116,6 +116,7 @@ export interface GateDef {
   keyItem?: string; // keyed only: item id that opens this gate
   ward?: string; // unstable only: item kind that blocks the hazard
   hazard?: string; // unstable only: local hazard name
+  hazardZone?: Zone; // unstable only: zone whose local hazard sits at this gate
 }
 
 export const GATES: GateDef[] = [
@@ -183,6 +184,7 @@ export const GATES: GateDef[] = [
     kind: 'unstable',
     ward: 'thermal-coat',
     hazard: 'cold static',
+    hazardZone: 'scifi',
   },
   {
     id: 'B08',
@@ -194,6 +196,7 @@ export const GATES: GateDef[] = [
     kind: 'unstable',
     ward: 'rune-ward',
     hazard: 'rune heat',
+    hazardZone: 'fantasy',
   },
   {
     id: 'B09',
@@ -205,6 +208,7 @@ export const GATES: GateDef[] = [
     kind: 'unstable',
     ward: 'filter-mask',
     hazard: 'glass dust',
+    hazardZone: 'modern',
   },
   {
     id: 'B10',

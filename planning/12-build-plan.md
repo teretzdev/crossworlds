@@ -36,7 +36,7 @@ This file records the build choices and the first 3D build. It follows `10-town-
 - Keyed gates (B02, B05, B06), unstable gates (B07–B09), crew gates (B11, B12), and the key cycle.
 - Hand-off between two players (R12) and real multiplayer. This needs two game clients.
 - Shop jobs, reputation ranks 2 and 3, hints, key recharge, stash, party board.
-- Heat, guards, chases, warrants (R8), downed and revive (R19–R21).
+- Heat, guards, chases, warrants (R8), teammate revive with a consumable (R19), and disconnect handling (R21).
 - "The Quiet Ledger" mission beats, NPCs, and the Broker.
 - Sound, minimap, 3D labels, and mobile controls.
 
@@ -63,6 +63,31 @@ Renders:
 
 - Map skins (1600 x 1150 PNG): `raw/output/01-town-map-base.png`, `01-town-map-marrow-grid.png`, `01-town-map-marrowhold.png` (via `node scripts/render-maps.mjs`).
 - 3D level (1440 x 900 PNG): `docs/screenshots/slice1-modern.png`, `slice1-night-modern.png`, `slice1-scifi.png`, `slice1-fantasy.png`, `slice1b-keyed-gate.png`, `slice1b-shop-wards.png`.
+
+## Slice 1b, part 2 — hazards, downed, and fall (Dec 21, 2026)
+
+Finished the rules left open in slice 1b: R16 hazard damage, R19 downed, and R20 fall.
+
+- **Health:** 100 max, shown as a bar in the HUD. The bar turns orange at 30 health or less. Opening a breacher shop (safe spot, R22) restores health to full. This heal is a test-build choice; the rules do not name a heal yet.
+- **Unstable hazards (R16):** unstable gates are always open and only need a stabilizer to cross. Without the matching ward, the gate's local hazard hurts in its own zone near the gate (5.5 world units): B07 cold static in Sci-fi, B08 rune heat in Fantasy, B09 glass dust in Modern. Damage is 10 health per second. A ward blocks all damage from its hazard. The HUD gate line shows `needs Thermal Coat (10 health/s)` when the ward is missing.
+- **Damage cancels a crossing (R13):** if the hazard hurts you while you channel, the crossing cancels. You can cross an unstable gate from the safe side without its ward and land in the hazard; you cannot channel out of the hazard until you walk clear or carry the ward.
+- **Downed (R19):** at 0 health you are downed for 30 seconds. You cannot move, use gates, or open the shop. A DOWNED banner and the prompt show the countdown. Teammate revive with a consumable needs the two-player client, so in this single-player build the 30-second timer always runs.
+- **Fall (R20):** after 30 seconds you wake at the breacher shop of the zone where you fell, with full health. You keep the bag and lose 10% of that zone's currency (rounded down). Pocket items do not exist in this build yet, so there is nothing else to lose.
+- **Changes from slice 1b:** the no-ward crossing block on unstable gates is gone. Missing stabilizer still blocks crossing. The unstable-gate marker stays dim without the ward.
+- **Dev test hook:** `window.__breachline.tick(seconds)` advances the game logic and draws one frame. Browser checks can use it while the tab is hidden and animation frames are paused.
+
+Checks in the local browser (Dec 21, 2026):
+
+- B07 in Sci-fi without Thermal Coat: health 100 → 88 in 1.2 s; hazard log line; gate line shows `needs Thermal Coat (10 health/s)`.
+- Cross attempt from the hazard side: channel started, then cancelled by cold static damage (R13).
+- Cross from Modern to Sci-fi without Thermal Coat: crossing finished, health fell to 98 after arrival.
+- With Thermal Coat: no damage over 1 s; prompt and gate line show the ward ready.
+- Downed: health 0, 30 s timer, banner, prompt, bag kept; wake at The Gateworks with 150 → 135 chips (10%), full health, player at the shop.
+- B09 in Modern: glass dust exposure and damage. No stabilizer: crossing blocked with the buy message.
+- Shop open restores health from 42 to 100.
+- `npm run build` passes (tsc + vite).
+
+Screenshot: `docs/screenshots/slice1b-hazard-downed.png` (1280 x 720 PNG).
 
 ## Build order after this
 

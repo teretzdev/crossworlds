@@ -17,6 +17,10 @@
           <span id="promptText"></span>
           <div id="promptBar" class="prompt-bar hidden"><i id="promptFill"></i></div>
         </div>
+        <div id="downedBanner" class="downed-banner hidden" role="status" aria-live="polite">
+          <div class="downed-title">DOWNED</div>
+          <div class="downed-sub" id="downedSub"></div>
+        </div>
       </main>
 
       <aside id="hud">
@@ -26,6 +30,11 @@
           <div class="clock-row">
             <div class="clock" id="clockTime">Day 1 · 00:00</div>
             <div class="phase" id="clockPhase">LIGHT</div>
+          </div>
+          <div class="health-row" id="healthRow">
+            <span class="health-label">Health</span>
+            <div class="health-bar"><i id="healthFill"></i></div>
+            <span class="health-num" id="healthNum">100 / 100</span>
           </div>
           <div class="speed-row">
             <button class="chip-btn active" data-speed="1">1x</button>

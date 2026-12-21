@@ -637,6 +637,89 @@ kbd {
   letter-spacing: 1px;
 }
 
+.health-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.health-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.health-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  overflow: hidden;
+}
+
+.health-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--ok);
+}
+
+.health-num {
+  min-width: 58px;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.health-row.low .health-bar i {
+  background: var(--warn);
+}
+
+.health-row.low .health-num {
+  color: var(--warn);
+}
+
+.health-row.down .health-bar i {
+  background: #b2433c;
+}
+
+.health-row.down .health-num {
+  color: #b2433c;
+}
+
+.downed-banner {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  padding: 16px 26px;
+  border-radius: 14px;
+  background: rgba(40, 6, 10, 0.78);
+  border: 1px solid rgba(255, 120, 110, 0.65);
+  color: #ffe9e4;
+  text-align: center;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+
+.downed-title {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 4px;
+}
+
+.downed-sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  opacity: 0.92;
+}
+
 @media (max-width: 900px) {
   body {
     overflow: auto;

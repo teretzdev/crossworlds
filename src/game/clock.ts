@@ -6,6 +6,11 @@ export const DAY_MINUTES = 72;
 export const HALF_DAY = 36;
 export const CHANNEL_SECONDS = 4; // rule R13
 export const KEY_RECHARGE_MINUTES = 10; // rule R15
+export const DOWNED_SECONDS = 30; // rule R19
+export const MAX_HEALTH = 100;
+export const HAZARD_DPS = 10; // health lost per second without the matching ward (R16) — guess
+export const HAZARD_RADIUS = 5.5; // world units around an unstable gate in its hazard zone — guess
+export const FALL_CURRENCY_LOSS = 0.1; // rule R20
 
 export function dayNumber(elapsed: number): number {
   return Math.floor(elapsed / DAY_MINUTES) + 1;

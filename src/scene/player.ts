@@ -30,6 +30,7 @@ export class PlayerRig {
   private readonly armL = new THREE.Group();
   private readonly armR = new THREE.Group();
   private walkPhase = 0;
+  private downed = false;
   private readonly camPos = new THREE.Vector3();
   private readonly camLook = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
@@ -121,6 +122,10 @@ export class PlayerRig {
     this.camInit = false;
   }
 
+  setDowned(value: boolean): void {
+    this.downed = value;
+  }
+
   update(dt: number, input: MoveInput, speed = 7): boolean {
     const len = Math.hypot(input.forward, input.strafe);
     let moving = false;
@@ -145,8 +150,9 @@ export class PlayerRig {
 
     this.y = groundHeight(this.x, this.z);
     const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.04 : 0;
-    this.group.position.set(this.x, this.y + bob, this.z);
+    this.group.position.set(this.x, this.y + (this.downed ? 0.3 : bob), this.z);
     this.group.rotation.y = this.facing;
+    this.group.rotation.z = this.downed ? Math.PI / 2 : 0;
 
     const swing = Math.sin(this.walkPhase) * 0.6 * (moving ? 1 : 0);
     this.legL.rotation.x = swing;
