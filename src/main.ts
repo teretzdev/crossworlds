@@ -10,15 +10,18 @@ import {
   EXCHANGE_AMOUNT,
   EXCHANGE_FEE,
   ITEM_BY_ID,
+  KEY_KINDS,
   KIND_LABEL,
   SELL_RESOURCE_PRICE,
   SHOPS,
+  WARD_KINDS,
   ZONE_ORDER,
   moneyLabel,
 } from './data/shops';
-import { GATE_POS, LANDMARK_POS, SPAWN } from './data/world';
+import { GATE_POS, KEY_PICKUPS, LANDMARK_POS, SPAWN } from './data/world';
 import {
   CHANNEL_SECONDS,
+  KEY_RECHARGE_MINUTES,
   dayNumber,
   formatDayClock,
   formatMMSS,
@@ -26,6 +29,7 @@ import {
   isDark,
   nextDawnOrDusk,
 } from './game/clock';
+import { buildGateMarkers, buildKeyPickup, type GateMarkerSet, type KeyPickupVisual } from './scene/markers';
 import { buildZone, type ZoneWorld } from './scene/world';
 import { PlayerRig } from './scene/player';
 import { renderShop, type ShopViewModel } from './ui/shop';
@@ -71,6 +75,7 @@ const state = {
   bag: [] as Stack[],
   shopOpen: false,
   channel: null as { gateId: string; left: number } | null,
+  keyReadyAt: {} as Record<string, number>, // key item id -> game minute when it is charged again
   log: [] as string[],
 };
 
@@ -121,6 +126,20 @@ for (const z of ZONE_ORDER) {
   scene.add(zoneWorlds[z].group);
 }
 
+// 3D markers for keyed and unstable gates, and the three key pickups.
+const gateMarkers: Record<Zone, GateMarkerSet> = {
+  modern: buildGateMarkers('modern'),
+  scifi: buildGateMarkers('scifi'),
+  fantasy: buildGateMarkers('fantasy'),
+};
+for (const z of ZONE_ORDER) zoneWorlds[z].group.add(gateMarkers[z].group);
+
+const pickupVisuals: KeyPickupVisual[] = KEY_PICKUPS.map((p) => {
+  const visual = buildKeyPickup(p);
+  zoneWorlds[p.zone].group.add(visual.group);
+  return visual;
+});
+
 const player = new PlayerRig(scene, SPAWN.x, SPAWN.z);
 
 function resize(): void {
@@ -161,6 +180,58 @@ function removeItem(id: string): void {
   if (i < 0) return;
   state.bag[i].qty--;
   if (state.bag[i].qty <= 0) state.bag.splice(i, 1);
+}
+
+// ----- Gate readiness (R11, R15, R16) -----
+interface GateReadiness {
+  open: boolean;
+  ready: boolean; // open and the key/ward requirement is met
+  status: string;
+}
+
+function hasItemId(id: string | undefined): boolean {
+  return !!id && state.bag.some((s) => s.id === id && s.qty > 0);
+}
+
+function keyCooldownLeft(g: GateDef): number {
+  if (!g.keyItem) return 0;
+  return Math.max(0, (state.keyReadyAt[g.keyItem] ?? 0) - state.elapsed);
+}
+
+function hasWard(g: GateDef): boolean {
+  if (!g.ward) return true;
+  return state.bag.some((s) => s.qty > 0 && s.id === g.ward);
+}
+
+function wardShopWhere(g: GateDef): string {
+  const item = g.ward ? ITEM_BY_ID[g.ward] : undefined;
+  return item ? `sold at the Market shop in ${PALETTES[item.zone].title}` : 'sold at the Market shop';
+}
+
+function keyWhere(g: GateDef): string {
+  return KEY_PICKUPS.find((p) => p.id === g.keyItem)?.source ?? 'its landmark';
+}
+
+function gateReadiness(g: GateDef): GateReadiness {
+  if (g.kind === 'timed') {
+    const st = gateStatus(g, state.elapsed);
+    return st.open
+      ? { open: true, ready: true, status: `OPEN · ${formatMMSS(st.remaining)} left` }
+      : { open: false, ready: false, status: `opens in ${formatMMSS(st.nextIn)}` };
+  }
+  if (g.kind === 'keyed') {
+    const keyName = KEY_KINDS[g.keyItem ?? ''] ?? 'key';
+    if (!hasItemId(g.keyItem)) return { open: false, ready: false, status: `sealed · needs ${keyName}` };
+    const left = keyCooldownLeft(g);
+    if (left > 0) return { open: false, ready: false, status: `key recharging · ${formatMMSS(left)}` };
+    return { open: true, ready: true, status: `READY · key: ${keyName}` };
+  }
+  if (g.kind === 'unstable') {
+    const wardName = WARD_KINDS[g.ward ?? ''] ?? 'ward';
+    if (!hasWard(g)) return { open: true, ready: false, status: `ALWAYS OPEN · hazard: ${g.hazard} · needs ${wardName}` };
+    return { open: true, ready: true, status: `ALWAYS OPEN · ward ready (${g.hazard})` };
+  }
+  return { open: false, ready: false, status: 'crew gate · not in this build' };
 }
 
 function shopVm(): ShopViewModel {
@@ -254,6 +325,20 @@ function nearestGate(maxDist = 4.4): GateDef | null {
   return best;
 }
 
+function nearestPickup(maxDist = 2.7): KeyPickupVisual | null {
+  let best: KeyPickupVisual | null = null;
+  let bestD = maxDist;
+  for (const pv of pickupVisuals) {
+    if (pv.taken || pv.pickup.zone !== state.zone) continue;
+    const d = Math.hypot(player.x - pv.pickup.x, player.z - pv.pickup.z);
+    if (d < bestD) {
+      bestD = d;
+      best = pv;
+    }
+  }
+  return best;
+}
+
 function isNearShop(): boolean {
   return Math.hypot(player.x - LANDMARK_POS.shop.x, player.z - LANDMARK_POS.shop.z) < 3.1;
 }
@@ -274,20 +359,36 @@ function computePrompt(): Prompt | null {
       tone: 'ok',
     };
   }
+  const pk = nearestPickup();
+  if (pk) return { text: `E — Take ${pk.pickup.name} from the ${pk.pickup.source}`, tone: 'ok' };
   const g = nearestGate();
   if (g) {
-    const st = gateStatus(g, state.elapsed);
+    const r = gateReadiness(g);
     const other = g.link[0] === state.zone ? g.link[1] : g.link[0];
-    if (!st.open) {
-      return { text: `${g.id} ${g.name} is closed — next window in ${formatMMSS(st.nextIn)}`, tone: 'warn' };
+    const keyName = KEY_KINDS[g.keyItem ?? ''] ?? 'key';
+    const wardName = WARD_KINDS[g.ward ?? ''] ?? 'ward';
+    if (g.kind === 'timed' && !r.open) {
+      return { text: `${g.id} ${g.name} is closed — next window in ${formatMMSS(gateStatus(g, state.elapsed).nextIn)}`, tone: 'warn' };
+    }
+    if (g.kind === 'keyed' && !hasItemId(g.keyItem)) {
+      return { text: `${g.id} ${g.name} is sealed — needs the ${keyName} (${keyWhere(g)})`, tone: 'warn' };
+    }
+    if (g.kind === 'keyed' && keyCooldownLeft(g) > 0) {
+      return { text: `${g.id} ${g.name} — ${keyName} recharging (${formatMMSS(keyCooldownLeft(g))} left)`, tone: 'warn' };
+    }
+    if (g.kind === 'unstable' && !hasWard(g)) {
+      return { text: `${g.id} ${g.name} is OPEN — hazard: ${g.hazard}. You need the ${wardName} (${wardShopWhere(g)})`, tone: 'warn' };
     }
     if (!playerHas('stabilizer')) {
       return { text: `${g.id} ${g.name} is OPEN — you need a stabilizer (sold at the Market shop)`, tone: 'warn' };
     }
-    return {
-      text: `E — Cross ${g.id} ${g.name} → ${PALETTES[other].title} (${formatMMSS(st.remaining)} left)`,
-      tone: 'ok',
-    };
+    const suffix =
+      g.kind === 'timed'
+        ? `${formatMMSS(gateStatus(g, state.elapsed).remaining)} left`
+        : g.kind === 'keyed'
+          ? `key: ${keyName} · recharges ${KEY_RECHARGE_MINUTES} min`
+          : `${g.hazard} blocked by ${wardName}`;
+    return { text: `E — Cross ${g.id} ${g.name} → ${PALETTES[other].title} (${suffix})`, tone: 'ok' };
   }
   if (isNearShop()) return { text: `E — Enter ${SHOPS[state.zone].name} (safe spot)`, tone: 'ok' };
   return null;
@@ -304,12 +405,11 @@ function tickHud(prompt: Prompt | null): void {
   });
   gatesEl.innerHTML = GATES.filter((g) => g.link.includes(state.zone))
     .map((g) => {
-      const st = gateStatus(g, state.elapsed);
+      const r = gateReadiness(g);
       const other = g.link[0] === state.zone ? g.link[1] : g.link[0];
-      const status = st.open ? `OPEN · ${formatMMSS(st.remaining)} left` : `opens in ${formatMMSS(st.nextIn)}`;
-      return `<div class="gate-row${st.open ? ' open' : ''}"><div><strong>${g.id}</strong> ${g.name} → ${
+      return `<div class="gate-row${r.ready ? ' open' : ''}"><div><strong>${g.id}</strong> ${g.name} → ${
         PALETTES[other].title
-      }</div><div class="gate-state">${status}</div></div>`;
+      }</div><div class="gate-state">${r.status}</div></div>`;
     })
     .join('');
 
@@ -329,16 +429,33 @@ function tickHud(prompt: Prompt | null): void {
   }
 }
 
-// ----- Crossing (R11, R13, R14) -----
-function tryStartCross(g: GateDef): void {
-  const st = gateStatus(g, state.elapsed);
-  if (!st.open) {
-    addLog(`${g.id} ${g.name} is closed. Next window in ${formatMMSS(st.nextIn)}.`);
-    refreshHud();
-    return;
+// ----- Crossing (R11, R13, R14, R15, R16) -----
+function crossBlockReason(g: GateDef): string | null {
+  const readiness = gateReadiness(g);
+  const keyName = KEY_KINDS[g.keyItem ?? ''] ?? 'key';
+  const wardName = WARD_KINDS[g.ward ?? ''] ?? 'ward';
+  if (g.kind === 'timed' && !readiness.open) {
+    return `${g.id} ${g.name} is closed. Next window in ${formatMMSS(gateStatus(g, state.elapsed).nextIn)}.`;
+  }
+  if (g.kind === 'keyed' && !hasItemId(g.keyItem)) {
+    return `${g.id} ${g.name} is sealed. You need the ${keyName} (${keyWhere(g)}).`;
+  }
+  if (g.kind === 'keyed' && keyCooldownLeft(g) > 0) {
+    return `${g.id} ${g.name}: the ${keyName} is recharging (${formatMMSS(keyCooldownLeft(g))} left).`;
+  }
+  if (g.kind === 'unstable' && !hasWard(g)) {
+    return `${g.id} ${g.name} has ${g.hazard}. You need the ${wardName} (${wardShopWhere(g)}) to cross safely.`;
   }
   if (!playerHas('stabilizer')) {
-    addLog(`You need a stabilizer to cross. Buy one at the ${SHOPS[state.zone].name}.`);
+    return `You need a stabilizer to cross. Buy one at the Market shop (L5).`;
+  }
+  return null;
+}
+
+function tryStartCross(g: GateDef): void {
+  const reason = crossBlockReason(g);
+  if (reason) {
+    addLog(reason);
     refreshHud();
     return;
   }
@@ -353,10 +470,15 @@ function completeCrossing(): void {
   if (!ch) return;
   const g = GATES.find((x) => x.id === ch.gateId);
   if (!g) return;
-  if (!gateStatus(g, state.elapsed).open) {
-    addLog(`The ${g.id} window closed before you crossed.`);
+  const reason = crossBlockReason(g);
+  if (reason) {
+    addLog(reason);
     refreshHud();
     return;
+  }
+  if (g.kind === 'keyed' && g.keyItem) {
+    state.keyReadyAt[g.keyItem] = state.elapsed + KEY_RECHARGE_MINUTES;
+    addLog(`${KEY_KINDS[g.keyItem] ?? 'Key'} used. It recharges in ${KEY_RECHARGE_MINUTES} min (R15).`);
   }
   const other = g.link[0] === state.zone ? g.link[1] : g.link[0];
   const from = state.zone;
@@ -368,6 +490,18 @@ function completeCrossing(): void {
 
 function interact(): void {
   if (state.shopOpen || state.channel) return;
+  const pk = nearestPickup();
+  if (pk) {
+    if (!addItem(pk.pickup.id)) {
+      addLog('Bag is full (8 slots).');
+    } else {
+      pk.taken = true;
+      pk.group.visible = false;
+      addLog(`Took the ${pk.pickup.name} from the ${pk.pickup.source} (opens ${pk.pickup.id === 'keycard' ? 'B02' : pk.pickup.id === 'cipher' ? 'B05' : 'B06'}).`);
+    }
+    refreshHud();
+    return;
+  }
   const g = nearestGate();
   if (g) {
     tryStartCross(g);
@@ -377,7 +511,7 @@ function interact(): void {
     openShop();
     return;
   }
-  addLog('Nothing here. Gates: Old Bridge (B01), Docks (B03), Harbor Light (B10). Shop: Market Row (L5).');
+  addLog('Nothing here. Timed gates: B01, B03, B10. Keyed: B02, B05, B06 (take the key first). Unstable: B07–B09 (bring the ward).');
   refreshHud();
 }
 
@@ -524,9 +658,9 @@ dom.addEventListener(
 );
 
 // ----- Start -----
-addLog('Breachline — 3D slice 1. You start in Marrow Bay (Modern).');
-addLog('Buy a stabilizer at the Market shop (L5), then cross at a timed gate.');
-addLog('B01 Old Bridge (Modern ↔ Sci-fi) opens at 00:00, every 12 min, for 90 s.');
+addLog('Breachline — 3D slice 1b. You start in Marrow Bay (Modern).');
+addLog('Buy a stabilizer and wards at the Market shop (L5). Take each key from its landmark.');
+addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always open, need the ward).');
 const requestedZone = new URLSearchParams(location.search).get('zone');
 const startZone: Zone = requestedZone === 'scifi' || requestedZone === 'fantasy' ? requestedZone : 'modern';
 applyZone(startZone);
@@ -567,6 +701,9 @@ if (import.meta.env.DEV) {
     refreshHud,
     openShop,
     completeCrossing,
+    interact,
+    gateReadiness,
+    pickupVisuals,
   };
 }
 
@@ -590,6 +727,10 @@ renderer.setAnimationLoop(() => {
   const dark = isDark(state.elapsed);
   if (`${state.zone}:${dark ? 'dark' : 'light'}` !== lastSkyKey) applySky(state.zone, dark);
   zoneWorlds[state.zone].update(timeSec, state.paused ? 0 : dtRaw, dark);
+  const gateActive: Record<string, boolean> = {};
+  for (const g of GATES) gateActive[g.id] = gateReadiness(g).ready;
+  for (const z of ZONE_ORDER) gateMarkers[z].update(timeSec, gateActive);
+  for (const pv of pickupVisuals) if (!pv.taken) pv.update(timeSec);
   const prompt = computePrompt();
   tickHud(prompt);
   if (uiDirty) {

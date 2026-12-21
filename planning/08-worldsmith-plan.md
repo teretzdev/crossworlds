@@ -55,3 +55,26 @@ From its generator list: Maps, Map Library, World, NPC, Shop, Magic Item, Monste
 4. NPCs: the Broker, Mara Voss, CLERK-7, Old Brannoc, the modern clerk, the fantasy scribe.
 5. Story and quest: "The Quiet Ledger" pitch and clues.
 6. Roll tables: breach schedule, patrol gaps, camera gaps, exit chase events.
+
+## Batch 3 — the evil lab (10 generators, ran Dec 20, 2026)
+
+This batch plans the villain mode "The Marrow Saint" (files 13 and 14). It uses the same campaign **Breachline** (W1).
+
+| # | Generator | Prompt | Raw file | Status |
+|---|---|---|---|---|
+| 05 | World | `raw/prompts/05-world-the-hinge.md` | `raw/output/05-world-the-hinge.md` | Done |
+| 06 | Dungeon | `raw/prompts/06-dungeon-the-hinge.md` | `raw/output/06-dungeon-the-hinge.md` (+ `.json`) | Done, thin (room list only) |
+| 07 | Story | `raw/prompts/07-story-three-faced-saint.md` | `raw/output/07-story-three-faced-saint.md` (+ `.json`) | Done. Raw viewpoint is a hero party; flip it to the Doctor in our rewrite. |
+| 08 | Quest | `raw/prompts/08-quest-the-three-faced-trial.md` | `raw/output/08-quest-the-three-faced-trial.md` (+ `.json`) | Done |
+| 09 | NPC | `raw/prompts/09-npc-doctor-lazarus-marrow.md` | `raw/output/09-npc-doctor-lazarus-marrow.md` (+ `.json`) | Done. Drop 5e stats. |
+| 10 | Monster | `raw/prompts/10-monster-stitched-colossus.md` | `raw/output/10-monster-stitched-colossus.md` (+ `.json`) | Done. Drop 5e stats. |
+| 11 | Magic Item | `raw/prompts/11-magic-item-hinge-key.md` | `raw/output/11-magic-item-hinge-key.md` (+ `.json`) | Done |
+| 12 | Puzzle | `raw/prompts/12-puzzle-room-dial-lock.md` | `raw/output/12-puzzle-room-dial-lock.md` (+ `.json`) | Done |
+| 13 | Trap | `raw/prompts/13-trap-the-encore.md` | `raw/output/13-trap-the-encore.md` (+ `.json`) | Done |
+| 14 | Encounter | `raw/prompts/14-encounter-raid-on-marrow-house.md` | `raw/output/14-encounter-raid-on-marrow-house.md` (+ `.json`) | Done |
+
+- Settings for all 10: default fields, with the specific asks carried in the Custom note of each prompt. Full table in `worldsmith-log.md`.
+- Maps stayed out of this batch. Maps only makes room-and-corridor layouts.
+- Prompt files are numbered 05–14 so they do not collide with batch 1 prompts 01–04. The numbers match the raw output files.
+- Rewrite: `13-evil-lab.md` (lab, rooms, rules, mechanics) and `14-capers.md` (six capers).
+- Still open: licence check (W6); more Dungeon room detail if wanted; batch 2 above is still not run.

@@ -1,6 +1,6 @@
 import type { Zone } from './town';
 
-export type ItemKind = 'stabilizer' | 'finder' | 'ward' | 'anchor' | 'consumable' | 'resource' | 'keycopy';
+export type ItemKind = 'stabilizer' | 'finder' | 'ward' | 'anchor' | 'consumable' | 'resource' | 'keycopy' | 'key';
 export type Rank = 1 | 2 | 3;
 
 export interface ItemDef {
@@ -21,17 +21,36 @@ export const KIND_LABEL: Record<ItemKind, string> = {
   consumable: 'Consumable',
   resource: 'Local resource',
   keycopy: 'Key copy',
+  key: 'Gate key',
 };
 
-export const KIND_ORDER: ItemKind[] = ['stabilizer', 'finder', 'consumable', 'resource', 'ward', 'anchor', 'keycopy'];
+export const KIND_ORDER: ItemKind[] = ['stabilizer', 'finder', 'consumable', 'resource', 'ward', 'anchor', 'keycopy', 'key'];
+
+// Keyed gates (R15). Each key sits at one landmark in its own zone; it is not shop stock.
+export const KEY_KINDS: Record<string, string> = {
+  keycard: 'Modern key card',
+  cipher: 'Sci-fi cipher',
+  rune: 'Fantasy rune',
+};
+
+export const WARD_KINDS: Record<string, string> = {
+  'filter-mask': 'Filter Mask',
+  'thermal-coat': 'Thermal Coat',
+  'rune-ward': 'Rune Ward',
+};
 
 // Stock and prices come from planning/04-breacher-shops.md.
-// Rank 1 items are open now. Rank 2/3 items stay locked until shop jobs are built.
+// Slice 1b: wards are open (rank 1) so unstable gates can be tested. Anchors, key copies and hints stay locked.
 export const ITEMS: ItemDef[] = [
+  // Gate keys — found at landmarks in their own zone, not sold in shops.
+  { id: 'keycard', zone: 'modern', name: 'Modern key card', kind: 'key', price: 0, rank: 1, desc: 'Opens B02 at the Vault. Recharges 10 min after use (R15).' },
+  { id: 'cipher', zone: 'scifi', name: 'Sci-fi cipher', kind: 'key', price: 0, rank: 1, desc: 'Opens B05 at the Undercroft server hall. Recharges 10 min after use (R15).' },
+  { id: 'rune', zone: 'fantasy', name: 'Fantasy rune', kind: 'key', price: 0, rank: 1, desc: 'Opens B06 at Docks pier 4. Recharges 10 min after use (R15).' },
+
   // Modern — Rift & Co.
   { id: 'phase-band', zone: 'modern', name: 'Phase Band', kind: 'stabilizer', price: 100, rank: 1, desc: 'Lets you cross any breach (R11).' },
   { id: 'phase-watch', zone: 'modern', name: 'Phase Watch', kind: 'finder', price: 60, rank: 1, desc: 'Shows gates and the next window (R14).' },
-  { id: 'filter-mask', zone: 'modern', name: 'Filter Mask', kind: 'ward', price: 50, rank: 3, desc: 'Protects from glass dust on unstable gates (R16).' },
+  { id: 'filter-mask', zone: 'modern', name: 'Filter Mask', kind: 'ward', price: 50, rank: 1, desc: 'Protects from glass dust on unstable gates (R16).' },
   { id: 'anchor-modern', zone: 'modern', name: 'Modern Anchor', kind: 'anchor', price: 250, rank: 3, desc: 'One of three anchors for a crew gate (R17).' },
   { id: 'medkit', zone: 'modern', name: 'Medkit', kind: 'consumable', price: 30, rank: 1, desc: 'Revives a downed teammate (R19).' },
   { id: 'copper-wire', zone: 'modern', name: 'Copper wire', kind: 'resource', price: 10, rank: 1, desc: 'Modern resource. Other zones buy it for 20.' },
@@ -40,7 +59,7 @@ export const ITEMS: ItemDef[] = [
   // Sci-fi — The Gateworks
   { id: 'stabilizer-suit', zone: 'scifi', name: 'Stabilizer Suit', kind: 'stabilizer', price: 100, rank: 1, desc: 'Lets you cross any breach (R11).' },
   { id: 'breach-scanner', zone: 'scifi', name: 'Breach Scanner', kind: 'finder', price: 60, rank: 1, desc: 'Shows gates and the next window (R14).' },
-  { id: 'thermal-coat', zone: 'scifi', name: 'Thermal Coat', kind: 'ward', price: 50, rank: 3, desc: 'Protects from cold static on unstable gates (R16).' },
+  { id: 'thermal-coat', zone: 'scifi', name: 'Thermal Coat', kind: 'ward', price: 50, rank: 1, desc: 'Protects from cold static on unstable gates (R16).' },
   { id: 'anchor-scifi', zone: 'scifi', name: 'Sci-fi Anchor', kind: 'anchor', price: 250, rank: 3, desc: 'One of three anchors for a crew gate (R17).' },
   { id: 'shield-cell', zone: 'scifi', name: 'Shield Cell', kind: 'consumable', price: 30, rank: 1, desc: 'Revives a downed teammate (R19).' },
   { id: 'coolant-cell', zone: 'scifi', name: 'Coolant cell', kind: 'resource', price: 10, rank: 1, desc: 'Sci-fi resource. Other zones buy it for 20.' },
@@ -49,7 +68,7 @@ export const ITEMS: ItemDef[] = [
   // Fantasy — The Threshold
   { id: 'ward-charm', zone: 'fantasy', name: 'Ward Charm', kind: 'stabilizer', price: 100, rank: 1, desc: 'Lets you cross any breach (R11).' },
   { id: 'riftglass', zone: 'fantasy', name: 'Riftglass', kind: 'finder', price: 60, rank: 1, desc: 'Shows gates and the next window (R14).' },
-  { id: 'rune-ward', zone: 'fantasy', name: 'Rune Ward', kind: 'ward', price: 50, rank: 3, desc: 'Protects from rune heat on unstable gates (R16).' },
+  { id: 'rune-ward', zone: 'fantasy', name: 'Rune Ward', kind: 'ward', price: 50, rank: 1, desc: 'Protects from rune heat on unstable gates (R16).' },
   { id: 'anchor-fantasy', zone: 'fantasy', name: 'Fantasy Anchor', kind: 'anchor', price: 250, rank: 3, desc: 'One of three anchors for a crew gate (R17).' },
   { id: 'healing-draught', zone: 'fantasy', name: 'Healing Draught', kind: 'consumable', price: 30, rank: 1, desc: 'Revives a downed teammate (R19).' },
   { id: 'mana-dust', zone: 'fantasy', name: 'Mana dust', kind: 'resource', price: 10, rank: 1, desc: 'Fantasy resource. Other zones buy it for 20.' },

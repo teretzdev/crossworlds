@@ -21,7 +21,13 @@ This folder holds the agreed design for a game with one town map and three layer
 | `10-town-plan.md` | The town: geography, 10 districts, factions, daily life, 72-minute day, build order, places under construction. |
 | `11-quiet-ledger-playtest-script.md` | One-page moderator script for "The Quiet Ledger": setup, beats, hand-off timings, what to watch. |
 | `12-build-plan.md` | 3D build plan: choices, what is in slice 1, what comes next, how to run. |
+| `13-evil-lab.md` | Villain mode "The Marrow Saint": Doctor Lazarus Marrow, the Hinge lair, 12 rooms, back doors, cover story, mechanics, 10-generator WorldSmith result. |
+| `14-capers.md` | Six capers (and 4 side seeds) for the Marrow Saint, with layer jobs, exploits, twists, unlocks, and test goals. |
+| `15-solo-tune-capers-1-3.md` | Solo walkthrough of Capers 1–3: ledgers, starting state, and the values changed (and why). |
+| `16-solo-playtest-capers-1-3.md` | Full solo paper playtest of Capers 1–3: times, Applause and Suspicion totals, and the numbers that feel off. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
+
+Villain campaign: files 13 and 14 add a separate mode. The main game and the town rules in 01–12 stay as they are. See `13-evil-lab.md` for the pitch.
 
 ## Open questions
 

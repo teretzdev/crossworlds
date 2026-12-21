@@ -5,6 +5,7 @@ import type { GateDef } from '../data/town';
 export const DAY_MINUTES = 72;
 export const HALF_DAY = 36;
 export const CHANNEL_SECONDS = 4; // rule R13
+export const KEY_RECHARGE_MINUTES = 10; // rule R15
 
 export function dayNumber(elapsed: number): number {
   return Math.floor(elapsed / DAY_MINUTES) + 1;
@@ -40,16 +41,20 @@ export interface GateStatus {
 }
 
 export function gateStatus(gate: GateDef, elapsed: number): GateStatus {
-  const k = Math.floor((elapsed - gate.first) / gate.period);
+  const period = gate.period ?? 0;
+  const window = gate.window ?? 0;
+  const first = gate.first ?? 0;
+  if (period <= 0 || window <= 0) return { open: false, remaining: 0, nextIn: 0 };
+  const k = Math.floor((elapsed - first) / period);
   for (let kk = Math.max(0, k - 1); kk <= k + 2; kk++) {
-    const start = gate.first + kk * gate.period;
-    if (elapsed >= start && elapsed < start + gate.window) {
-      return { open: true, remaining: start + gate.window - elapsed, nextIn: 0 };
+    const start = first + kk * period;
+    if (elapsed >= start && elapsed < start + window) {
+      return { open: true, remaining: start + window - elapsed, nextIn: 0 };
     }
   }
-  const nextK = Math.max(0, Math.ceil((elapsed - gate.first) / gate.period));
-  let next = gate.first + nextK * gate.period;
-  if (next <= elapsed + 1e-9) next += gate.period;
+  const nextK = Math.max(0, Math.ceil((elapsed - first) / period));
+  let next = first + nextK * period;
+  if (next <= elapsed + 1e-9) next += period;
   return { open: false, remaining: 0, nextIn: Math.max(0, next - elapsed) };
 }
 

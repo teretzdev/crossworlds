@@ -40,9 +40,33 @@ This file records the build choices and the first 3D build. It follows `10-town-
 - "The Quiet Ledger" mission beats, NPCs, and the Broker.
 - Sound, minimap, 3D labels, and mobile controls.
 
+## Slice 1b — keyed and unstable gates (Dec 20, 2026)
+
+Started the next 3D level step after the maps and renders. Same town shape and three skins. Added:
+
+- **Keyed gates (R15):** B02 The Vault (Modern ↔ Fantasy), B05 Undercroft server hall (Modern ↔ Sci-fi), B06 Docks pier 4 (Sci-fi ↔ Fantasy). Each gate needs its key item in the bag. After a crossing, the key recharges for 10 game minutes.
+- **Key pickups:** one per zone, at the landmark named in `03-breach-map.md`. Modern key card at the Vault office, Sci-fi cipher at the Tower data core, Fantasy rune at the Guild ledger at the Market. Press E near a floating crystal to take it.
+- **Unstable gates (R16):** B07 Market back alley (Modern ↔ Sci-fi, cold static), B08 The Glasshouse (Modern ↔ Fantasy, rune heat), B09 Undercroft old line (Modern ↔ Fantasy, glass dust). They are always open and need the matching ward: Thermal Coat, Rune Ward, Filter Mask.
+- **Wards open in shops:** the three zone wards are now Rank 1 stock (50 in local money) so B07–B09 can be tested. Anchors, key copies and hints stay locked. This is a test-build choice; revisit when shop jobs and ranks 2–3 are built.
+- **3D markers:** gold portal rings for keyed gates, purple rings for unstable gates. Each ring is bright when its key/ward condition is met and dim when not. Timed gates keep the slice 1 look.
+- **HUD:** gates list shows all gates in the zone, with state lines such as `sealed · needs Modern key card`, `key recharging · 09:59`, `ALWAYS OPEN · hazard: cold static · needs Thermal Coat`, or `READY`.
+- **Health:** unstable gates still block the crossing without the ward. Damage-per-second and downed rules (R16, R19–R21) are not built yet.
+
+Checks in the cloud browser (Dec 20, 2026):
+
+- Bought Thermal Coat and Stabilizer Suit at The Gateworks; bought Rune Ward at The Threshold and Filter Mask at Rift & Co.
+- Took all three key items at their landmark pickups.
+- Crossed B07, B02, B06, B05, B08, B09. Checked the key recharge line after keyed crossings and the block message without a ward.
+- `npm run build` passes (tsc + vite).
+
+Renders:
+
+- Map skins (1600 x 1150 PNG): `raw/output/01-town-map-base.png`, `01-town-map-marrow-grid.png`, `01-town-map-marrowhold.png` (via `node scripts/render-maps.mjs`).
+- 3D level (1440 x 900 PNG): `docs/screenshots/slice1-modern.png`, `slice1-night-modern.png`, `slice1-scifi.png`, `slice1-fantasy.png`, `slice1b-keyed-gate.png`, `slice1b-shop-wards.png`.
+
 ## Build order after this
 
-1. Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).
+1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).
 2. Two-client test for hand-off (R12). First try two browser tabs on one PC.
 3. Shop jobs and ranks 2–3.
 4. Heat and guards.

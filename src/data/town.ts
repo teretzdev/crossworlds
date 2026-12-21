@@ -110,9 +110,12 @@ export interface GateDef {
   pos: [number, number];
   badge: [number, number];
   kind: GateKind;
-  period: number; // game minutes
-  window: number; // game minutes
-  first: number; // first window, game minutes after start
+  period?: number; // timed only: game minutes
+  window?: number; // timed only: game minutes
+  first?: number; // timed only: first window, game minutes after start
+  keyItem?: string; // keyed only: item id that opens this gate
+  ward?: string; // unstable only: item kind that blocks the hazard
+  hazard?: string; // unstable only: local hazard name
 }
 
 export const GATES: GateDef[] = [
@@ -139,6 +142,69 @@ export const GATES: GateDef[] = [
     period: 20,
     window: 2, // 2 minutes
     first: 6,
+  },
+  {
+    id: 'B02',
+    name: 'The Vault',
+    place: 'L4 · The Vault',
+    link: ['modern', 'fantasy'],
+    pos: [332, 324],
+    badge: [332, 324],
+    kind: 'keyed',
+    keyItem: 'keycard',
+  },
+  {
+    id: 'B05',
+    name: 'Undercroft server hall',
+    place: 'L6 · The Undercroft',
+    link: ['modern', 'scifi'],
+    pos: [1140, 996],
+    badge: [1140, 996],
+    kind: 'keyed',
+    keyItem: 'cipher',
+  },
+  {
+    id: 'B06',
+    name: 'Docks pier 4',
+    place: 'L3 · The Docks',
+    link: ['scifi', 'fantasy'],
+    pos: [1138, 770],
+    badge: [1138, 770],
+    kind: 'keyed',
+    keyItem: 'rune',
+  },
+  {
+    id: 'B07',
+    name: 'Market back alley',
+    place: 'L5 · Market Row',
+    link: ['modern', 'scifi'],
+    pos: [906, 786],
+    badge: [906, 786],
+    kind: 'unstable',
+    ward: 'thermal-coat',
+    hazard: 'cold static',
+  },
+  {
+    id: 'B08',
+    name: 'The Glasshouse',
+    place: 'L7 · Glasshouse Green',
+    link: ['modern', 'fantasy'],
+    pos: [336, 806],
+    badge: [336, 806],
+    kind: 'unstable',
+    ward: 'rune-ward',
+    hazard: 'rune heat',
+  },
+  {
+    id: 'B09',
+    name: 'Undercroft old line',
+    place: 'L6 · The Undercroft',
+    link: ['modern', 'fantasy'],
+    pos: [1168, 996],
+    badge: [1168, 996],
+    kind: 'unstable',
+    ward: 'filter-mask',
+    hazard: 'glass dust',
   },
   {
     id: 'B10',

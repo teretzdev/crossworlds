@@ -1,4 +1,4 @@
-import { BAY_POLY, BRIDGE, DISTRICTS, GATES, SHOP_POS, START_POS } from './town';
+import { BAY_POLY, BRIDGE, DISTRICTS, GATES, SHOP_POS, START_POS, type Zone } from './town';
 
 // Map pixels (1600 x 1150 base map) -> 3D world units. 10 map px = 1 world unit.
 export const SCALE = 0.1;
@@ -106,6 +106,23 @@ export const WATER_RIVER: Array<[number, number]> = [
   [wx(40), wz(648)],
 ];
 
+export interface KeyPickupDef {
+  id: string;
+  name: string;
+  zone: Zone;
+  x: number;
+  z: number;
+  source: string;
+  color: string;
+}
+
+// One key item per zone, at the landmark named in planning/03-breach-map.md (key cycle).
+export const KEY_PICKUPS: KeyPickupDef[] = [
+  { id: 'keycard', name: 'Modern key card', zone: 'modern', x: wx(308), z: wz(368), source: 'Vault security office', color: '#4fb3e8' },
+  { id: 'cipher', name: 'Sci-fi cipher', zone: 'scifi', x: wx(666), z: wz(382), source: 'Tower data core', color: '#ff4fd8' },
+  { id: 'rune', name: 'Fantasy rune', zone: 'fantasy', x: wx(940), z: wz(858), source: 'Guild ledger at the Market', color: '#f0c96a' },
+];
+
 const KEEPOUT: Array<{ x: number; z: number; r: number }> = [
   { x: LANDMARK_POS.vault.x, z: LANDMARK_POS.vault.z, r: 3.4 },
   { x: LANDMARK_POS.tower.x, z: LANDMARK_POS.tower.z, r: 5.2 },
@@ -115,6 +132,7 @@ const KEEPOUT: Array<{ x: number; z: number; r: number }> = [
   { x: LANDMARK_POS.docks.x + 3, z: LANDMARK_POS.docks.z, r: 3.2 },
   { x: LANDMARK_POS.harbor.x, z: LANDMARK_POS.harbor.z, r: 2.6 },
   ...GATES.map((g) => ({ x: GATE_POS[g.id].x, z: GATE_POS[g.id].z, r: 2.0 })),
+  ...KEY_PICKUPS.map((p) => ({ x: p.x, z: p.z, r: 1.8 })),
 ];
 
 interface DistrictSpec {

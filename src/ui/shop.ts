@@ -32,7 +32,7 @@ function esc(text: string): string {
 export function renderShop(card: HTMLElement, vm: ShopViewModel): void {
   const zone = vm.zone;
   const shop = SHOPS[zone];
-  const stock = ITEMS.filter((i) => i.zone === zone).sort(
+  const stock = ITEMS.filter((i) => i.zone === zone && i.kind !== 'key').sort(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.price - b.price,
   );
 
@@ -112,7 +112,7 @@ export function renderShop(card: HTMLElement, vm: ShopViewModel): void {
     <section class="shop-sec">
       <h3>Rank 1 stock</h3>
       ${stockRows}
-      <p class="shop-note">Rank 2 (key copies, hints) and Rank 3 (wards, anchors, key recharge) unlock with shop jobs in a later build.</p>
+      <p class="shop-note">Wards are open for the gate test. Anchors (Rank 3), key copies and hints (Rank 2) unlock with shop jobs in a later build.</p>
     </section>
     <section class="shop-sec">
       <h3>Sell other-zone resources</h3>

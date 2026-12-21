@@ -331,6 +331,9 @@ body[data-zone='fantasy'] {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .gate-row {
