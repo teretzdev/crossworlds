@@ -10,8 +10,11 @@ import { PALETTES } from './data/palettes';
 import {
   EXCHANGE_AMOUNT,
   EXCHANGE_FEE,
+  HINT_PRICE,
   ITEM_BY_ID,
+  KEY_COPY_FOR_GATE,
   KEY_KINDS,
+  KEY_RECHARGE_PRICE,
   KIND_LABEL,
   SELL_RESOURCE_PRICE,
   SHOPS,
@@ -20,6 +23,7 @@ import {
   isSmallItem,
   moneyLabel,
 } from './data/shops';
+import { KEY_HINTS, RANK_TITLES, getJobs, rankForJobs, type JobDef } from './data/jobs';
 import { GATE_POS, KEY_PICKUPS, LANDMARK_POS, SPAWN } from './data/world';
 import {
   CHANNEL_SECONDS,
@@ -39,7 +43,7 @@ import {
 import { buildGateMarkers, buildKeyPickup, type GateMarkerSet, type KeyPickupVisual } from './scene/markers';
 import { buildZone, type ZoneWorld } from './scene/world';
 import { PlayerRig } from './scene/player';
-import { renderShop, type ShopViewModel } from './ui/shop';
+import { renderShop, type ShopJobVM, type ShopViewModel } from './ui/shop';
 import { renderHandoff, type HandoffViewModel } from './ui/handoff';
 
 function el<T extends HTMLElement>(sel: string): T {
@@ -100,6 +104,12 @@ const state = {
   downed: null as { left: number } | null,
   hazardHit: null as string | null, // unstable gate id whose hazard is hurting the player now
   keyReadyAt: {} as Record<string, number>, // key item id -> game minute when it is charged again
+  day: 1,
+  jobsDone: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
+  activeJob: { modern: null, scifi: null, fantasy: null } as Record<Zone, string | null>,
+  completedJobIds: [] as string[],
+  keyHintLevel: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
+  gateHint: { modern: '', scifi: '', fantasy: '' } as Record<Zone, string>,
   log: [] as string[],
 };
 
@@ -243,6 +253,21 @@ function removeItem(id: string): void {
   if (i < 0) return;
   state.bag[i].qty--;
   if (state.bag[i].qty <= 0) state.bag.splice(i, 1);
+}
+
+// ----- Shop ranks and jobs -----
+const ZONE_KEY_GATE: Record<Zone, string> = { modern: 'B02', scifi: 'B05', fantasy: 'B06' };
+
+function shopRank(zone: Zone): 1 | 2 | 3 {
+  return rankForJobs(state.jobsDone[zone]);
+}
+
+function zoneKeyGate(zone: Zone): GateDef | undefined {
+  return GATES.find((g) => g.id === ZONE_KEY_GATE[zone]);
+}
+
+function jobFor(zone: Zone, id: string): JobDef | undefined {
+  return getJobs(zone, state.day).find((j) => j.id === id);
 }
 
 // ----- Party link for the two-tab hand-off test (R12) -----
@@ -443,6 +468,24 @@ function hasItemId(id: string | undefined): boolean {
   return !!id && state.bag.some((s) => s.id === id && s.qty > 0);
 }
 
+// A key copy works as a spare key for the same gate (rank 2 stock).
+function gateKeyInBag(g: GateDef): string | null {
+  if (!g.keyItem) return null;
+  if (hasItemId(g.keyItem)) return g.keyItem;
+  const copyId = KEY_COPY_FOR_GATE[g.id];
+  return copyId && hasItemId(copyId) ? copyId : null;
+}
+
+function hasGateKey(g: GateDef): boolean {
+  return !!gateKeyInBag(g);
+}
+
+function gateKeyName(g: GateDef): string {
+  const id = gateKeyInBag(g);
+  if (id) return ITEM_BY_ID[id].name;
+  return KEY_KINDS[g.keyItem ?? ''] ?? 'key';
+}
+
 function keyCooldownLeft(g: GateDef): number {
   if (!g.keyItem) return 0;
   return Math.max(0, (state.keyReadyAt[g.keyItem] ?? 0) - state.elapsed);
@@ -511,10 +554,10 @@ function gateReadiness(g: GateDef): GateReadiness {
   }
   if (g.kind === 'keyed') {
     const keyName = KEY_KINDS[g.keyItem ?? ''] ?? 'key';
-    if (!hasItemId(g.keyItem)) return { open: false, ready: false, status: `sealed · needs ${keyName}` };
+    if (!hasGateKey(g)) return { open: false, ready: false, status: `sealed · needs ${keyName}` };
     const left = keyCooldownLeft(g);
     if (left > 0) return { open: false, ready: false, status: `key recharging · ${formatMMSS(left)}` };
-    return { open: true, ready: true, status: `READY · key: ${keyName}` };
+    return { open: true, ready: true, status: `READY · key: ${gateKeyName(g)}` };
   }
   if (g.kind === 'unstable') {
     const wardName = WARD_KINDS[g.ward ?? ''] ?? 'ward';
@@ -527,11 +570,31 @@ function gateReadiness(g: GateDef): GateReadiness {
 }
 
 function shopVm(): ShopViewModel {
+  const zone = state.zone;
+  const jobs: ShopJobVM[] = getJobs(zone, state.day).map((job) => ({
+    id: job.id,
+    kind: job.kind,
+    gateId: job.gateId,
+    gateName: job.gateName,
+    title: job.title,
+    desc: job.desc,
+    reward: job.reward,
+    status: state.activeJob[zone] === job.id ? 'active' : state.completedJobIds.includes(job.id) ? 'done' : 'open',
+  }));
+  const keyGate = zoneKeyGate(zone);
   return {
-    zone: state.zone,
+    zone,
     currencies: state.currencies,
     bag: state.bag,
     nextWaitLabel: isDark(state.elapsed) ? 'dawn' : 'dusk',
+    day: state.day,
+    jobsDone: state.jobsDone[zone],
+    activeJobId: state.activeJob[zone],
+    jobs,
+    keyHintLevel: state.keyHintLevel[zone],
+    gateHint: state.gateHint[zone],
+    keyRecharge: { left: keyGate ? keyCooldownLeft(keyGate) : 0 },
+    zoneKeyName: keyGate?.keyItem ? (KEY_KINDS[keyGate.keyItem] ?? 'zone key') : 'zone key',
   };
 }
 
@@ -708,11 +771,11 @@ function computePrompt(): Prompt | null {
     if (g.kind === 'timed' && !r.open) {
       return { text: `${g.id} ${g.name} is closed — next window in ${formatMMSS(gateStatus(g, state.elapsed).nextIn)}`, tone: 'warn' };
     }
-    if (g.kind === 'keyed' && !hasItemId(g.keyItem)) {
+    if (g.kind === 'keyed' && !hasGateKey(g)) {
       return { text: `${g.id} ${g.name} is sealed — needs the ${keyName} (${keyWhere(g)})`, tone: 'warn' };
     }
     if (g.kind === 'keyed' && keyCooldownLeft(g) > 0) {
-      return { text: `${g.id} ${g.name} — ${keyName} recharging (${formatMMSS(keyCooldownLeft(g))} left)`, tone: 'warn' };
+      return { text: `${g.id} ${g.name} — ${gateKeyName(g)} recharging (${formatMMSS(keyCooldownLeft(g))} left)`, tone: 'warn' };
     }
     if (!playerHas('stabilizer')) {
       return {
@@ -817,11 +880,11 @@ function crossBlockReason(g: GateDef): string | null {
   if (g.kind === 'timed' && !readiness.open) {
     return `${g.id} ${g.name} is closed. Next window in ${formatMMSS(gateStatus(g, state.elapsed).nextIn)}.`;
   }
-  if (g.kind === 'keyed' && !hasItemId(g.keyItem)) {
+  if (g.kind === 'keyed' && !hasGateKey(g)) {
     return `${g.id} ${g.name} is sealed. You need the ${keyName} (${keyWhere(g)}).`;
   }
   if (g.kind === 'keyed' && keyCooldownLeft(g) > 0) {
-    return `${g.id} ${g.name}: the ${keyName} is recharging (${formatMMSS(keyCooldownLeft(g))} left).`;
+    return `${g.id} ${g.name}: the ${gateKeyName(g)} is recharging (${formatMMSS(keyCooldownLeft(g))} left).`;
   }
   if (!playerHas('stabilizer')) {
     return `You need a stabilizer to cross. Buy one at the Market shop (L5).`;
@@ -862,6 +925,7 @@ function completeCrossing(): void {
   const p = GATE_POS[g.id];
   player.placeAt(p.x, p.z);
   addLog(`You cross ${g.id} ${g.name}: ${PALETTES[from].title} → ${PALETTES[other].title}.`);
+  completeJobsForGate(g.id);
   applyZone(other);
 }
 
@@ -1065,6 +1129,120 @@ function handleHandoffResult(msg: { id: string; ok: boolean; reason: string }): 
   refreshHud();
 }
 
+// ----- Jobs and ranks (planning/04-breacher-shops.md) -----
+function completeJobsForGate(gateId: string): void {
+  for (const z of ZONE_ORDER) {
+    const id = state.activeJob[z];
+    if (!id) continue;
+    const job = jobFor(z, id);
+    if (!job || job.gateId !== gateId) continue;
+    state.activeJob[z] = null;
+    if (!state.completedJobIds.includes(id)) state.completedJobIds.push(id);
+    state.jobsDone[z]++;
+    const before = rankForJobs(state.jobsDone[z] - 1);
+    const after = rankForJobs(state.jobsDone[z]);
+    state.currencies[z] += job.reward;
+    addLog(
+      `Job done for ${SHOPS[z].name}: ${job.title}. Paid ${moneyLabel(z, job.reward)}. (${state.jobsDone[z]} job${
+        state.jobsDone[z] === 1 ? '' : 's'
+      } done)`,
+    );
+    if (after > before) {
+      addLog(`${SHOPS[z].name}: Rank ${after} — ${RANK_TITLES[after]}! New stock and services are open.`);
+    }
+  }
+}
+
+// Jobs turn over each game day: old jobs leave the board and active slots clear.
+function syncDay(): void {
+  const d = dayNumber(state.elapsed);
+  if (d === state.day) return;
+  state.day = d;
+  const hadActive = ZONE_ORDER.some((z) => state.activeJob[z]);
+  state.activeJob = { modern: null, scifi: null, fantasy: null };
+  addLog(`Day ${d}: shop job boards turned over.${hadActive ? ' Your active job was dropped.' : ''}`);
+  uiDirty = true;
+}
+
+function takeJob(id: string): void {
+  const zone = state.zone;
+  const job = getJobs(zone, state.day).find((j) => j.id === id);
+  if (!job || state.completedJobIds.includes(id)) return;
+  if (state.activeJob[zone]) {
+    addLog(`You already have an active job from ${SHOPS[zone].name}. Finish it or drop it first.`);
+    refreshHud();
+    return;
+  }
+  state.activeJob[zone] = id;
+  addLog(`Job taken (${SHOPS[zone].name}): ${job.title} — cross ${job.gateName}. Pay ${moneyLabel(zone, job.reward)}.`);
+  refreshHud();
+}
+
+function dropJob(): void {
+  const zone = state.zone;
+  const id = state.activeJob[zone];
+  if (!id) return;
+  const job = jobFor(zone, id);
+  state.activeJob[zone] = null;
+  addLog(`Dropped job (${SHOPS[zone].name}): ${job?.title ?? 'job'}. It is still on the board today.`);
+  refreshHud();
+}
+
+function rechargeKeyNow(): void {
+  const zone = state.zone;
+  if (shopRank(zone) < 3) return;
+  const g = zoneKeyGate(zone);
+  if (!g || !g.keyItem) return;
+  if (keyCooldownLeft(g) <= 0) {
+    addLog(`No key is recharging at ${SHOPS[zone].name}.`);
+    refreshHud();
+    return;
+  }
+  if (state.currencies[zone] < KEY_RECHARGE_PRICE) return;
+  state.currencies[zone] -= KEY_RECHARGE_PRICE;
+  state.keyReadyAt[g.keyItem] = 0;
+  addLog(
+    `Paid ${moneyLabel(zone, KEY_RECHARGE_PRICE)}: the ${KEY_KINDS[g.keyItem] ?? 'key'} is charged again (Rank 3 service).`,
+  );
+  refreshHud();
+}
+
+function nextTimedGateHint(zone: Zone): string {
+  const rows = GATES.filter((g) => g.kind === 'timed' && g.link.includes(zone)).map((g) => ({
+    g,
+    st: gateStatus(g, state.elapsed),
+  }));
+  const open = rows.filter((r) => r.st.open).sort((a, b) => a.st.remaining - b.st.remaining)[0];
+  if (open) return `${open.g.id} ${open.g.name} is open now: ${formatMMSS(open.st.remaining)} left.`;
+  const next = rows.sort((a, b) => a.st.nextIn - b.st.nextIn)[0];
+  if (!next) return 'No timed gate in this zone.';
+  return `Next timed gate here: ${next.g.id} ${next.g.name}, opens in ${formatMMSS(next.st.nextIn)}.`;
+}
+
+function buyKeyHint(): void {
+  const zone = state.zone;
+  if (shopRank(zone) < 2) return;
+  const steps = KEY_HINTS[zone];
+  const i = state.keyHintLevel[zone];
+  if (i >= steps.length) return;
+  if (state.currencies[zone] < HINT_PRICE) return;
+  state.currencies[zone] -= HINT_PRICE;
+  state.keyHintLevel[zone] = i + 1;
+  addLog(`Hint (${moneyLabel(zone, HINT_PRICE)}) step ${i + 1}/${steps.length}: ${steps[i]}`);
+  refreshHud();
+}
+
+function buyGateHint(): void {
+  const zone = state.zone;
+  if (shopRank(zone) < 2) return;
+  if (state.currencies[zone] < HINT_PRICE) return;
+  state.currencies[zone] -= HINT_PRICE;
+  const text = nextTimedGateHint(zone);
+  state.gateHint[zone] = text;
+  addLog(`Hint (${moneyLabel(zone, HINT_PRICE)}): ${text}`);
+  refreshHud();
+}
+
 // ----- Shop actions -----
 function openShop(): void {
   state.shopOpen = true;
@@ -1083,7 +1261,7 @@ function closeShop(): void {
 
 function buyItem(id: string): void {
   const item = ITEM_BY_ID[id];
-  if (!item || item.zone !== state.zone || item.rank > 1) return;
+  if (!item || item.zone !== state.zone || item.rank > shopRank(state.zone)) return;
   if (state.currencies[state.zone] < item.price) return;
   if (!addItem(id)) {
     addLog('Bag is full (8 slots).');
@@ -1124,6 +1302,7 @@ function waitAtShop(): void {
       isDark(state.elapsed) ? 'dark' : 'light'
     }).`,
   );
+  syncDay();
   refreshHud();
 }
 
@@ -1136,6 +1315,11 @@ shopCard.addEventListener('click', (e) => {
   else if (action === 'sell') sellItem(target.dataset.id ?? '');
   else if (action === 'exchange') exchange(target.dataset.from as Zone, target.dataset.to as Zone);
   else if (action === 'wait') waitAtShop();
+  else if (action === 'job-take') takeJob(target.dataset.id ?? '');
+  else if (action === 'job-drop') dropJob();
+  else if (action === 'recharge-key') rechargeKeyNow();
+  else if (action === 'hint-key') buyKeyHint();
+  else if (action === 'hint-gate') buyGateHint();
 });
 
 shopOverlay.addEventListener('click', (e) => {
@@ -1226,9 +1410,10 @@ dom.addEventListener(
 
 // ----- Start -----
 addLog('Breachline — 3D slice 1b. You start in Marrow Bay (Modern).');
-addLog('Buy a stabilizer and wards at the Market shop (L5). Take each key from its landmark.');
+addLog('Buy gear at the Market shop (L5), take the keys from their landmarks, and use the breaches.');
 addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always open; the hazard hurts without its ward).');
 addLog('Health 100. Hazard: 10 health/s. Zero health: downed 30 s, then wake at the zone shop (R16, R19–R20).');
+addLog('Shop jobs: take a job at the Market shop. Finish 3 jobs for Rank 2, 8 for Rank 3. Wards, anchors and key recharge need Rank 3.');
 addLog('R12 hand-off: open a second tab with ?zone=scifi (or ?zone=fantasy). Stand at an open timed gate and press F.');
 const requestedZone = new URLSearchParams(location.search).get('zone');
 const startZone: Zone = requestedZone === 'scifi' || requestedZone === 'fantasy' ? requestedZone : 'modern';
@@ -1285,6 +1470,7 @@ function stepGame(dt: number): void {
   }
   // Clock: day is 72 real minutes at 1x. One real second = 1/60 game minute at 1x.
   state.elapsed += (dt * state.speed) / 60;
+  syncDay();
   if (state.handoffOpen && state.handoffGateId) {
     const hg = GATES.find((x) => x.id === state.handoffGateId);
     if (hg && !gateStatus(hg, state.elapsed).open) {
@@ -1310,6 +1496,9 @@ if (import.meta.env.DEV) {
     LANDMARK_POS,
     pickupVisuals,
     handoff: { open: openHandoff, close: closeHandoff, pass: passItem, vm: handoffVm },
+    jobs: { take: takeJob, drop: dropJob, vm: shopVm },
+    hints: { key: buyKeyHint, gate: buyGateHint },
+    rechargeKey: rechargeKeyNow,
     party: {
       clientId,
       joinedAt,

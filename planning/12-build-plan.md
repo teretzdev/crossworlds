@@ -35,7 +35,7 @@ This file records the build choices and the first 3D build. It follows `10-town-
 
 - Keyed gates (B02, B05, B06), unstable gates (B07–B09), crew gates (B11, B12), and the key cycle.
 - Hand-off between two players over a network (R12) and real multiplayer. A local two-tab hand-off test is in the hand-off section below.
-- Shop jobs, reputation ranks 2 and 3, hints, key recharge, stash, party board.
+- Stash and party board. (Shop jobs, ranks 2–3, hints and key recharge are in the Dec 21, 2026 section below.)
 - Heat, guards, chases, warrants (R8), teammate revive with a consumable (R19), and disconnect handling (R21).
 - "The Quiet Ledger" mission beats, NPCs, and the Broker.
 - Sound, minimap, 3D labels, and mobile controls.
@@ -134,11 +134,38 @@ Checks (Dec 21, 2026):
 
 Screenshots (1280 x 720 PNG): `docs/screenshots/graphics-modern.png`, `docs/screenshots/graphics-modern-night.png`, `docs/screenshots/graphics-scifi.png`, `docs/screenshots/graphics-fantasy.png`, `docs/screenshots/graphics-fantasy-night.png`.
 
+## Shop jobs and ranks 2–3 (Dec 21, 2026)
+
+Built the job board and the two higher shop ranks from `04-breacher-shops.md`.
+
+- **Job board (per shop):** three jobs on the board at a time: one timed, one keyed, one unstable. Each job asks you to cross one gate into that shop's zone: timed = one of the zone's timed gates (rotates each day), keyed = the zone's keyed gate (B02, B05, B06), unstable = the zone's local-hazard gate (B09 Modern, B07 Sci-fi, B08 Fantasy). Take one job at a time per shop; Drop returns it to the board. A crossing finishes any active job for that gate. Jobs and active jobs turn over each game day.
+- **Rewards (build guess):** timed 30, keyed 40, unstable 50 in the shop's local money. Each finished job adds 1 to that shop's count.
+- **Ranks (per shop, per zone):** Rank 1 Known face at 0 jobs. Rank 2 Regular at 3 jobs: opens key copies (400) and hints (25 each). Rank 3 Trusted at 8 jobs (a crew-gate job also counts when crew gates exist): opens the zone ward (50), the zone anchor (250), and key recharge (100). The shop card shows the rank, job count, and the jobs left to the next rank.
+- **Wards moved to Rank 3.** Slice 1b had wards at Rank 1 as a test-build choice. They now follow `04-breacher-shops.md`.
+- **Key copies:** a copy works as a spare key for the same gate. The gate key still recharges for 10 min after use. The HUD gate line names the item you hold, e.g. `READY · key: Key card copy`.
+- **Hints (Rank 2):** key hint gives one step of three toward the zone's key (district, then landmark, then pickup spot). Gate hint gives the next timed gate to open in the zone. S4 holds: no single hint gives the full answer.
+- **Key recharge (Rank 3):** pays 100 local money to clear the 10-minute recharge on the zone's key at once. The button is enabled only while that key is recharging.
+- **Dev hooks:** `__breachline.jobs` (`take`, `drop`, `vm`), `__breachline.hints` (`key`, `gate`), `__breachline.rechargeKey`.
+
+Checks in the local browser (Dec 21, 2026):
+
+- Rank 1 shop: three jobs on the board (Modern day 1: Bridge courier B01, Vault clearance B02, Old line sample B09). Ward, anchor and key recharge show `Rank 3`; key copy shows `Rank 2`; hints note says Rank 2.
+- Bought Phase Band, took Bridge courier, crossed B01: job done, +$30. Took Vault clearance, took the Modern key card, crossed B02: job done, +$40, key recharging 10 min. Took Old line sample, crossed B08 into Fantasy, then B09 into Modern: job done, +$50, 3 jobs → `Rank 2 — Regular`.
+- Rank 2: key copy button unlocked (disabled only for money at $170). Bought 3 key hints (steps 1–3 in order, button then disabled) and 1 gate hint (`B01 Old Bridge is open now: 01:05 left.`).
+- Test shortcut: set the Modern purse to $600 and counted 7 jobs to reach Rank 3 without replaying five more days. Bought Key card copy for $400. Removed the key card for the test: B02 HUD line showed `READY · key: Key card copy`; crossed B02 with the copy and the key then recharged.
+- With 7 jobs counted, the shop showed `1 more job to Rank 3`. Crossed B03 for the day 2 timed job: 8 jobs → `Rank 3 — Trusted`, rank line `top rank at this shop`. Bought Filter Mask ($50) and Modern Anchor ($250). At B09 in Modern with the Filter Mask, `hazardExposure()` was null and health stayed 100 for 1 s.
+- Key recharge: crossed B02 with the copy (recharging 10:00), opened Rift & Co. (Rank 3), clicked Recharge now: paid $100, key ready at once; HUD showed `READY · key: Key card copy`.
+- Day turnover: Day 1 jobs turned over to Day 2 at 00:00 (new timed job B03); at Day 3 an active job was dropped and the board reset (log line). Drop job returned the job to the board on the same day.
+- Sci-fi and Fantasy shops keep their own boards and Rank 1 (0 jobs): Skybridge relay / Server hall errand / Alley static run, and Wharf errand / Pier 4 run / Glasshouse test.
+- `npm run build` passes (tsc + vite). No console errors in the preview tab.
+
+Screenshot: `docs/screenshots/slice3-shop-jobs.png` (1280 x 720 PNG, Rift & Co. at Rank 3, Day 3 board with an active job).
+
 ## Build order after this
 
 1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).
 2. ~~Two-client test for hand-off (R12). First try two browser tabs on one PC.~~ Done as a local two-tab test (see the hand-off section above). Real network multiplayer is still open.
-3. Shop jobs and ranks 2–3.
+3. ~~Shop jobs and ranks 2–3.~~ Done (see the shop jobs section above).
 4. Heat and guards.
 5. "The Quiet Ledger" mission steps.
 6. WorldSmith batch 2 and licence check (W6).
