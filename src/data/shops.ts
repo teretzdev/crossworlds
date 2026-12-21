@@ -77,6 +77,14 @@ export const ITEMS: ItemDef[] = [
 
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
+// R12 hand-offs move small items only. Test-build guess: resources and consumables count as small.
+export const SMALL_KINDS: ItemKind[] = ['resource', 'consumable'];
+
+export function isSmallItem(id: string): boolean {
+  const kind = ITEM_BY_ID[id]?.kind;
+  return !!kind && SMALL_KINDS.includes(kind);
+}
+
 export interface ShopDef {
   zone: Zone;
   name: string;

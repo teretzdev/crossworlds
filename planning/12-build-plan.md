@@ -34,7 +34,7 @@ This file records the build choices and the first 3D build. It follows `10-town-
 ## Not in this build yet
 
 - Keyed gates (B02, B05, B06), unstable gates (B07–B09), crew gates (B11, B12), and the key cycle.
-- Hand-off between two players (R12) and real multiplayer. This needs two game clients.
+- Hand-off between two players over a network (R12) and real multiplayer. A local two-tab hand-off test is in the hand-off section below.
 - Shop jobs, reputation ranks 2 and 3, hints, key recharge, stash, party board.
 - Heat, guards, chases, warrants (R8), teammate revive with a consumable (R19), and disconnect handling (R21).
 - "The Quiet Ledger" mission beats, NPCs, and the Broker.
@@ -89,10 +89,38 @@ Checks in the local browser (Dec 21, 2026):
 
 Screenshot: `docs/screenshots/slice1b-hazard-downed.png` (1280 x 720 PNG).
 
+## Hand-off test (R12) — two tabs on one PC (Dec 21, 2026)
+
+Started the two-client hand-off test as two tabs in one browser. The tabs use a local link (`BroadcastChannel('breachline-party-v1')`), so no server or real network play is needed. It works in one browser profile only.
+
+- **Party link:** each tab has a random client id. Tabs send presence every 200 ms and answer each fresh presence with a marked reply, so a hidden tab with paused timers stays paired. A partner is dropped after 4 s with no presence. The HUD has a Party section: zone, timed gate, and `hand-off ready` when both players stand at the same timed gate in linked zones.
+- **Shared clock (R14, R29):** a visible tab leads. If no tab is visible or several are, the oldest tab (`joinedAt` in `sessionStorage`) leads. Followers copy `elapsed`, `speed`, and `paused` from the leader. Advancing the clock still needs the visible game loop, so with the browser hidden, tests use `__breachline.tick(seconds)`.
+- **Hand-off (R12):** stand at an open timed gate (B01, B03, B10) and press F. The panel lists small items in the bag. `Pass 1` sends an offer. The other tab checks the rule and, if valid, adds the item and replies. The sender removes the item only on success. No stabilizer is needed and no player crosses.
+- **Small items (test-build choice):** resources and consumables. Stabilizers, wards, gate finders, keys, and anchors cannot pass. Revisit when the item list is final.
+- **Receiver checks:** timed gate; receiver in the other linked zone; not downed; not crossing; at the gate; window open; sender present at the same gate; bag has room (8 slots). A failure keeps the item in the sender's bag and shows the reason in both logs. One offer at a time; 2.5 s timeout.
+- **Panel:** closes with Esc, the X button, on window close, or when going downed. Movement is blocked while it is open.
+- **Dev hooks:** `__breachline.handoff` (`open`, `close`, `pass`, `vm`) and `__breachline.party` (`clientId`, `joinedAt`, `leader`, `list`, `sendPresence`).
+
+Checks with two tabs in the local browser (Dec 21, 2026):
+
+- Tabs in Modern and Sci-fi pair; both show `2 tabs`; the clock syncs to the leader (elapsed 0.5003 on both). Presence stays paired while the other tab is hidden and its timers are paused.
+- B01 at 00:00 (window open): prompt shows `F — Hand off an item (partner ready at B01)`; panel shows `Window open · 01:00 left` and the partner at B01. Passed Copper wire Modern → Sci-fi by clicking `Pass 1`: Sci-fi bag gained it, Modern bag lost it, both logs show R12, both players stayed at the gate.
+- Reverse pass Sci-fi → Modern at B01: same result.
+- Closed window (00:02): panel closed by itself (`Hand-off window closed for B01`), F prompt hidden, open refused with the next window time.
+- Partner away from the gate: panel says the partner must stand at B01, Pass button disabled, forced pass refused, item kept.
+- Non-small item (Phase Band): refused; only small items are listed in the panel.
+- Receiver bag full (8 items): refused with `bag is full (8 slots)`; item kept in the sender's bag.
+- B03 at 00:06 (window open): Modern → Fantasy pass works; both players stayed at B03.
+- B10 at 00:09 (window open): Sci-fi → Fantasy pass works; both players stayed at B10.
+- Real F key opens the panel at a timed gate and is refused at an unstable gate (B07) with `stand at a timed gate`. Real Esc closes the panel.
+- `npm run build` passes (tsc + vite). No console errors in either tab.
+
+Screenshot: `docs/screenshots/slice2-handoff.png` (327 x 897 PNG, narrow preview panel; B10 window open on the Sci-fi side).
+
 ## Build order after this
 
 1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).
-2. Two-client test for hand-off (R12). First try two browser tabs on one PC.
+2. ~~Two-client test for hand-off (R12). First try two browser tabs on one PC.~~ Done as a local two-tab test (see the hand-off section above). Real network multiplayer is still open.
 3. Shop jobs and ranks 2–3.
 4. Heat and guards.
 5. "The Quiet Ledger" mission steps.
@@ -107,7 +135,7 @@ npm run dev
 
 Open the local URL that Vite prints. `npm run build` makes the static site in `dist/`.
 
-Add `?zone=scifi` or `?zone=fantasy` to the URL to start in that zone skin. This is a test tool to check the three looks.
+Add `?zone=scifi` or `?zone=fantasy` to the URL to start in that zone skin. This is a test tool to check the three looks. For the R12 hand-off test, open a second tab of the same dev server in another zone. Both tabs in the same browser profile find each other and share one clock.
 
 On a PC without a graphics card (software WebGL), the game lowers its own quality: no extra smoothing, a smaller shadow map, and no high-DPI scaling.
 

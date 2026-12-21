@@ -16,6 +16,7 @@ import {
   SHOPS,
   WARD_KINDS,
   ZONE_ORDER,
+  isSmallItem,
   moneyLabel,
 } from './data/shops';
 import { GATE_POS, KEY_PICKUPS, LANDMARK_POS, SPAWN } from './data/world';
@@ -38,6 +39,7 @@ import { buildGateMarkers, buildKeyPickup, type GateMarkerSet, type KeyPickupVis
 import { buildZone, type ZoneWorld } from './scene/world';
 import { PlayerRig } from './scene/player';
 import { renderShop, type ShopViewModel } from './ui/shop';
+import { renderHandoff, type HandoffViewModel } from './ui/handoff';
 
 function el<T extends HTMLElement>(sel: string): T {
   const node = document.querySelector<T>(sel);
@@ -65,10 +67,15 @@ const gatesEl = el<HTMLDivElement>('#gates');
 const logEl = el<HTMLDivElement>('#log');
 const promptEl = el<HTMLDivElement>('#prompt');
 const promptText = el<HTMLSpanElement>('#promptText');
+const promptExtra = el<HTMLSpanElement>('#promptExtra');
 const promptBar = el<HTMLDivElement>('#promptBar');
 const promptFill = el<HTMLElement>('#promptFill');
 const shopOverlay = el<HTMLDivElement>('#shopOverlay');
 const shopCard = el<HTMLDivElement>('#shopCard');
+const handoffOverlay = el<HTMLDivElement>('#handoffOverlay');
+const handoffCard = el<HTMLDivElement>('#handoffCard');
+const partyEl = el<HTMLDivElement>('#party');
+const partyCount = el<HTMLSpanElement>('#partyCount');
 const loadingEl = document.querySelector<HTMLDivElement>('#loading');
 
 interface Stack {
@@ -84,6 +91,9 @@ const state = {
   currencies: { modern: 150, scifi: 150, fantasy: 150 } as Record<Zone, number>,
   bag: [] as Stack[],
   shopOpen: false,
+  handoffOpen: false,
+  handoffGateId: null as string | null,
+  handoffPending: null as { id: string; itemId: string; gateId: string; to: string } | null,
   channel: null as { gateId: string; left: number } | null,
   health: MAX_HEALTH,
   downed: null as { left: number } | null,
@@ -195,6 +205,193 @@ function removeItem(id: string): void {
   if (state.bag[i].qty <= 0) state.bag.splice(i, 1);
 }
 
+// ----- Party link for the two-tab hand-off test (R12) -----
+const PARTY_CHANNEL = 'breachline-party-v1';
+const PEER_TTL_MS = 4000;
+const PRESENCE_MS = 200;
+const clientId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const joinedAt = (() => {
+  try {
+    const saved = Number(sessionStorage.getItem('breachline.joinedAt'));
+    if (saved > 0) return saved;
+    const now = Date.now();
+    sessionStorage.setItem('breachline.joinedAt', String(now));
+    return now;
+  } catch {
+    return Date.now();
+  }
+})();
+
+interface PeerInfo {
+  id: string;
+  joinedAt: number;
+  hidden: boolean;
+  zone: Zone;
+  gateId: string | null;
+  elapsed: number;
+  speed: number;
+  paused: boolean;
+  seen: number;
+}
+
+const peers = new Map<string, PeerInfo>();
+let partyChannel: BroadcastChannel | null = null;
+let lastPartySig = '';
+let lastOwnGateId: string | null = null;
+
+function postParty(msg: unknown): void {
+  try {
+    partyChannel?.postMessage(msg);
+  } catch {
+    /* channel closed */
+  }
+}
+
+function gateOther(g: GateDef): Zone {
+  return g.link[0] === state.zone ? g.link[1] : g.link[0];
+}
+
+function isAtGate(g: GateDef): boolean {
+  const p = GATE_POS[g.id];
+  return Math.hypot(player.x - p.x, player.z - p.z) <= 4.4;
+}
+
+function timedGateAtPlayer(): GateDef | null {
+  for (const g of GATES) {
+    if (g.kind !== 'timed' || !g.link.includes(state.zone)) continue;
+    if (isAtGate(g)) return g;
+  }
+  return null;
+}
+
+function sendPresence(reply = false): void {
+  if (!partyChannel) return;
+  postParty({
+    type: 'presence',
+    from: clientId,
+    reply,
+    joinedAt,
+    hidden: document.hidden,
+    zone: state.zone,
+    gateId: timedGateAtPlayer()?.id ?? null,
+    elapsed: state.elapsed,
+    speed: state.speed,
+    paused: state.paused,
+    ts: Date.now(),
+  });
+}
+
+// R29: one shared clock. The active (visible) tab leads; if several are visible, the oldest tab leads.
+function leaderId(): string {
+  const all = [
+    { id: clientId, joinedAt, hidden: document.hidden },
+    ...[...peers.values()].map((p) => ({ id: p.id, joinedAt: p.joinedAt, hidden: p.hidden })),
+  ];
+  all.sort((a, b) => Number(a.hidden) - Number(b.hidden) || a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
+  return all[0].id;
+}
+
+function partySignature(): string {
+  return [...peers.values()]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((p) => `${p.id}:${p.zone}:${p.gateId ?? '-'}`)
+    .join('|');
+}
+
+function prunePeers(): boolean {
+  const now = Date.now();
+  let changed = false;
+  for (const [id, p] of peers) {
+    if (now - p.seen <= PEER_TTL_MS) continue;
+    peers.delete(id);
+    changed = true;
+    addLog(`Partner tab left (${PALETTES[p.zone].title}).`);
+  }
+  return changed;
+}
+
+function onPartyMessage(ev: MessageEvent): void {
+  const m = ev.data as Record<string, unknown> | null;
+  if (!m || typeof m !== 'object') return;
+  const from = typeof m.from === 'string' ? m.from : '';
+  if (!from || from === clientId) return;
+  if (m.type === 'presence') {
+    if (typeof m.zone !== 'string' || !ZONE_ORDER.includes(m.zone as Zone)) return;
+    const prev = peers.get(from);
+    const p: PeerInfo = {
+      id: from,
+      joinedAt: Number(m.joinedAt) || 0,
+      hidden: !!m.hidden,
+      zone: m.zone as Zone,
+      gateId: typeof m.gateId === 'string' ? m.gateId : null,
+      elapsed: Number(m.elapsed) || 0,
+      speed: Number(m.speed) || 1,
+      paused: !!m.paused,
+      seen: Date.now(),
+    };
+    peers.set(from, p);
+    if (!prev) {
+      addLog(`Partner tab connected: ${PALETTES[p.zone].title} (R12 test).`);
+      sendPresence(true);
+    }
+    // Reply to each fresh presence with a marked reply. This keeps both tabs paired
+    // even when a hidden tab's timers are paused or throttled by the browser.
+    if (!m.reply) sendPresence(true);
+    const lead = leaderId();
+    if (lead !== clientId && from === lead) {
+      // Follow the lead tab's shared clock so gate windows match in both zones (R14, R29).
+      state.elapsed = p.elapsed;
+      state.speed = p.speed;
+      state.paused = p.paused;
+    }
+    const sig = partySignature();
+    if (sig !== lastPartySig) {
+      lastPartySig = sig;
+      uiDirty = true;
+    }
+    if (state.handoffOpen && (!prev || prev.zone !== p.zone || prev.gateId !== p.gateId)) refreshHud();
+  } else if (m.type === 'bye') {
+    const prev = peers.get(from);
+    if (!prev) return;
+    peers.delete(from);
+    lastPartySig = '';
+    addLog(`Partner tab left (${PALETTES[prev.zone].title}).`);
+    uiDirty = true;
+    if (state.handoffOpen) refreshHud();
+  } else if (m.type === 'handoff-offer') {
+    if (m.to !== clientId) return;
+    handleHandoffOffer({
+      id: String(m.id ?? ''),
+      from,
+      gateId: String(m.gateId ?? ''),
+      itemId: String(m.itemId ?? ''),
+    });
+  } else if (m.type === 'handoff-result') {
+    if (m.to !== clientId) return;
+    handleHandoffResult({ id: String(m.id ?? ''), ok: !!m.ok, reason: String(m.reason ?? '') });
+  }
+}
+
+function initParty(): void {
+  if (typeof BroadcastChannel === 'undefined') {
+    addLog('This browser has no BroadcastChannel. Two-tab hand-off is off.');
+    return;
+  }
+  partyChannel = new BroadcastChannel(PARTY_CHANNEL);
+  partyChannel.onmessage = onPartyMessage;
+  window.addEventListener('beforeunload', () => postParty({ type: 'bye', from: clientId }));
+  document.addEventListener('visibilitychange', () => sendPresence());
+  sendPresence();
+  window.setInterval(() => {
+    if (prunePeers()) {
+      lastPartySig = '';
+      uiDirty = true;
+      if (state.handoffOpen) refreshHud();
+    }
+    sendPresence();
+  }, PRESENCE_MS);
+}
+
 // ----- Gate readiness (R11, R15, R16) -----
 interface GateReadiness {
   open: boolean;
@@ -241,6 +438,7 @@ function goDown(g: GateDef): void {
   if (state.downed) return;
   state.health = 0;
   state.channel = null;
+  if (state.handoffOpen) closeHandoff();
   state.downed = { left: DOWNED_SECONDS };
   player.setDowned(true);
   addLog(`You are downed by ${g.hazard}. No teammate nearby: you wake at the shop in ${DOWNED_SECONDS} s (R19–R20).`);
@@ -297,6 +495,33 @@ function shopVm(): ShopViewModel {
   };
 }
 
+function partyHtml(): string {
+  const ownGate = timedGateAtPlayer();
+  const rows: string[] = [
+    `<div class="party-row"><div><strong>You</strong> · ${PALETTES[state.zone].title}</div><div class="party-state">${
+      ownGate ? `at ${ownGate.id} ${ownGate.name}` : 'not at a timed gate'
+    }</div></div>`,
+  ];
+  const list = [...peers.values()].sort((a, b) => b.seen - a.seen);
+  for (const p of list) {
+    const g = p.gateId ? GATES.find((x) => x.id === p.gateId) : undefined;
+    const ready =
+      !!g && g.kind === 'timed' && g.link.includes(state.zone) && gateOther(g) === p.zone && gateStatus(g, state.elapsed).open;
+    rows.push(
+      `<div class="party-row${ready ? ' ready' : ''}"><div><strong>Partner</strong> · ${PALETTES[p.zone].title}</div><div class="party-state">${
+        g ? `at ${g.id} ${g.name}${ready ? ' · hand-off ready' : ''}` : 'not at a timed gate'
+      }</div></div>`,
+    );
+  }
+  if (list.length === 0) {
+    const hints = ZONE_ORDER.filter((z) => z !== state.zone)
+      .map((z) => `?zone=${z}`)
+      .join(' or ');
+    rows.push(`<p class="party-note">No partner tab. Open this page in a second tab with ${hints} for the R12 hand-off test.</p>`);
+  }
+  return rows.join('');
+}
+
 function refreshHud(): void {
   const pal = PALETTES[state.zone];
   zoneName.textContent = pal.title;
@@ -331,7 +556,11 @@ function refreshHud(): void {
     .reverse()
     .map((l) => `<div class="log-line">${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`)
     .join('');
+  const live = [...peers.values()];
+  partyCount.textContent = `${live.length + 1} tab${live.length === 0 ? '' : 's'}`;
+  partyEl.innerHTML = partyHtml();
   if (state.shopOpen) renderShop(shopCard, shopVm());
+  if (state.handoffOpen) refreshHandoffUi();
 }
 
 let lastSkyKey = '';
@@ -362,6 +591,7 @@ function applyZone(zone: Zone): void {
   document.body.dataset.zone = zone;
   uiDirty = true;
   refreshHud();
+  sendPresence();
 }
 
 // ----- Gates and shop proximity -----
@@ -402,10 +632,11 @@ interface Prompt {
   text: string;
   progress?: number;
   tone?: 'ok' | 'warn';
+  extra?: string;
 }
 
 function computePrompt(): Prompt | null {
-  if (state.shopOpen) return null;
+  if (state.shopOpen || state.handoffOpen) return null;
   if (state.downed) {
     const left = Math.max(0, state.downed.left);
     return {
@@ -440,7 +671,11 @@ function computePrompt(): Prompt | null {
       return { text: `${g.id} ${g.name} — ${keyName} recharging (${formatMMSS(keyCooldownLeft(g))} left)`, tone: 'warn' };
     }
     if (!playerHas('stabilizer')) {
-      return { text: `${g.id} ${g.name} is OPEN — you need a stabilizer (sold at the Market shop)`, tone: 'warn' };
+      return {
+        text: `${g.id} ${g.name} is OPEN — you need a stabilizer (sold at the Market shop)`,
+        tone: 'warn',
+        extra: g.kind === 'timed' ? handoffHint(g) : undefined,
+      };
     }
     if (g.kind === 'unstable' && !hasWard(g)) {
       if (g.hazardZone === state.zone) {
@@ -460,7 +695,11 @@ function computePrompt(): Prompt | null {
         : g.kind === 'keyed'
           ? `key: ${keyName} · recharges ${KEY_RECHARGE_MINUTES} min`
           : `${g.hazard} blocked by ${wardName}`;
-    return { text: `E — Cross ${g.id} ${g.name} → ${PALETTES[other].title} (${suffix})`, tone: 'ok' };
+    return {
+      text: `E — Cross ${g.id} ${g.name} → ${PALETTES[other].title} (${suffix})`,
+      tone: 'ok',
+      extra: g.kind === 'timed' ? handoffHint(g) : undefined,
+    };
   }
   if (isNearShop()) return { text: `E — Enter ${SHOPS[state.zone].name} (safe spot)`, tone: 'ok' };
   return null;
@@ -504,11 +743,26 @@ function tickHud(prompt: Prompt | null): void {
   promptEl.classList.toggle('ok', prompt.tone === 'ok');
   promptEl.classList.toggle('warn', prompt.tone === 'warn');
   promptText.textContent = prompt.text;
+  if (prompt.extra) {
+    promptExtra.textContent = prompt.extra;
+    promptExtra.classList.remove('hidden');
+  } else {
+    promptExtra.classList.add('hidden');
+  }
   if (prompt.progress !== undefined) {
     promptBar.classList.remove('hidden');
     promptFill.style.width = `${Math.min(100, Math.max(0, prompt.progress * 100))}%`;
   } else {
     promptBar.classList.add('hidden');
+  }
+  if (state.handoffOpen && state.handoffGateId) {
+    const hg = GATES.find((x) => x.id === state.handoffGateId);
+    const lineEl = document.querySelector<HTMLElement>('#handoffWindow');
+    if (hg && lineEl) {
+      const st = gateStatus(hg, state.elapsed);
+      lineEl.textContent = st.open ? `Window open · ${formatMMSS(st.remaining)} left` : 'Window closed';
+      lineEl.className = `handoff-line ${st.open ? 'ok' : 'warn'}`;
+    }
   }
 }
 
@@ -568,7 +822,7 @@ function completeCrossing(): void {
 }
 
 function interact(): void {
-  if (state.shopOpen || state.channel || state.downed) return;
+  if (state.shopOpen || state.handoffOpen || state.channel || state.downed) return;
   const pk = nearestPickup();
   if (pk) {
     if (!addItem(pk.pickup.id)) {
@@ -591,6 +845,179 @@ function interact(): void {
     return;
   }
   addLog('Nothing here. Timed: B01, B03, B10. Keyed: B02, B05, B06 (take the key first). Unstable: B07–B09 (always open; the hazard hurts without its ward).');
+  refreshHud();
+}
+
+// ----- Hand-off through a timed gate (R12) -----
+function partnerForGate(g: GateDef): { peer: PeerInfo; atGate: boolean; inOtherZone: boolean } | null {
+  const other = gateOther(g);
+  let bestOther: PeerInfo | null = null;
+  let bestAny: PeerInfo | null = null;
+  for (const p of peers.values()) {
+    if (p.zone === other) {
+      if (p.gateId === g.id) return { peer: p, atGate: true, inOtherZone: true };
+      if (!bestOther || p.seen > bestOther.seen) bestOther = p;
+    }
+    if (!bestAny || p.seen > bestAny.seen) bestAny = p;
+  }
+  if (bestOther) return { peer: bestOther, atGate: false, inOtherZone: true };
+  if (bestAny) return { peer: bestAny, atGate: false, inOtherZone: false };
+  return null;
+}
+
+function peerAtGate(g: GateDef | null): PeerInfo | null {
+  if (!g) return null;
+  const other = gateOther(g);
+  let best: PeerInfo | null = null;
+  for (const p of peers.values()) {
+    if (p.zone !== other || p.gateId !== g.id) continue;
+    if (!best || p.seen > best.seen) best = p;
+  }
+  return best;
+}
+
+function handoffHint(g: GateDef): string {
+  if (peerAtGate(g)) return `F — Hand off an item (partner ready at ${g.id})`;
+  if (peers.size === 0) return `F — Hand off (needs a partner tab at ${g.id})`;
+  return `F — Hand off (partner must stand at ${g.id} in ${PALETTES[gateOther(g)].title})`;
+}
+
+function handoffVm(): HandoffViewModel | null {
+  const g = GATES.find((x) => x.id === state.handoffGateId);
+  if (!g || !g.link.includes(state.zone)) return null;
+  const other = gateOther(g);
+  const st = gateStatus(g, state.elapsed);
+  const partner = partnerForGate(g);
+  return {
+    zone: state.zone,
+    gate: g,
+    otherZone: other,
+    windowOpen: st.open,
+    windowLeft: st.remaining,
+    partner: partner ? { zone: partner.peer.zone, atGate: partner.atGate, inOtherZone: partner.inOtherZone } : null,
+    bag: state.bag,
+    pendingItemId: state.handoffPending?.gateId === g.id ? state.handoffPending.itemId : null,
+    myAtGate: isAtGate(g),
+  };
+}
+
+function refreshHandoffUi(): void {
+  if (!state.handoffOpen) return;
+  const vm = handoffVm();
+  if (vm) renderHandoff(handoffCard, vm);
+}
+
+function openHandoff(): void {
+  if (state.shopOpen || state.handoffOpen || state.channel || state.downed) return;
+  const g = timedGateAtPlayer();
+  if (!g) {
+    addLog('Hand-off: stand at a timed gate (B01, B03, or B10) to pass a small item (R12).');
+    refreshHud();
+    return;
+  }
+  const st = gateStatus(g, state.elapsed);
+  if (!st.open) {
+    addLog(`Hand-off needs an open timed window. ${g.id} ${g.name} opens in ${formatMMSS(st.nextIn)}.`);
+    refreshHud();
+    return;
+  }
+  state.handoffOpen = true;
+  state.handoffGateId = g.id;
+  handoffOverlay.classList.remove('hidden');
+  refreshHandoffUi();
+  uiDirty = true;
+}
+
+function closeHandoff(): void {
+  if (!state.handoffOpen) return;
+  state.handoffOpen = false;
+  handoffOverlay.classList.add('hidden');
+  uiDirty = true;
+}
+
+function passItem(itemId: string): void {
+  if (!state.handoffOpen) return;
+  const g = GATES.find((x) => x.id === state.handoffGateId);
+  if (!g) return;
+  if (state.handoffPending) {
+    addLog('Hand-off already in progress. Wait for your partner.');
+    refreshHud();
+    return;
+  }
+  const item = ITEM_BY_ID[itemId];
+  if (!item || !isSmallItem(itemId)) {
+    addLog('Only small items (resources and consumables) can pass through a breach (R12).');
+    refreshHud();
+    return;
+  }
+  if (!state.bag.some((s) => s.id === itemId && s.qty > 0)) return;
+  if (!isAtGate(g)) {
+    addLog(`Stand at ${g.id} ${g.name} to hand off an item.`);
+    refreshHud();
+    return;
+  }
+  const st = gateStatus(g, state.elapsed);
+  if (!st.open) {
+    addLog(`Hand-off failed: ${g.id} ${g.name} is closed.`);
+    refreshHud();
+    return;
+  }
+  const target = peerAtGate(g);
+  if (!target) {
+    addLog(`Hand-off failed: your partner must stand at ${g.id} ${g.name} in ${PALETTES[gateOther(g)].title}.`);
+    refreshHud();
+    return;
+  }
+  const id = Math.random().toString(36).slice(2, 10);
+  state.handoffPending = { id, itemId, gateId: g.id, to: target.id };
+  postParty({ type: 'handoff-offer', id, from: clientId, to: target.id, gateId: g.id, itemId });
+  addLog(`Offering ${item.name} through ${g.id} ${g.name}...`);
+  refreshHud();
+  window.setTimeout(() => {
+    if (state.handoffPending?.id !== id) return;
+    state.handoffPending = null;
+    addLog('Hand-off failed: no answer from your partner tab.');
+    refreshHud();
+  }, 2500);
+}
+
+function handleHandoffOffer(msg: { id: string; from: string; gateId: string; itemId: string }): void {
+  const g = GATES.find((x) => x.id === msg.gateId);
+  const item = ITEM_BY_ID[msg.itemId];
+  const sender = peers.get(msg.from);
+  let reason: string | null = null;
+  if (!g || g.kind !== 'timed') reason = 'only timed gates take hand-offs.';
+  else if (!item || !isSmallItem(msg.itemId)) reason = 'that item is not a small item.';
+  else if (!g.link.includes(state.zone)) reason = 'wrong zone for this gate.';
+  else if (state.downed) reason = 'your partner is downed.';
+  else if (state.channel) reason = 'your partner is mid-crossing.';
+  else if (!isAtGate(g)) reason = `your partner is not at ${g.id} ${g.name}.`;
+  else if (!gateStatus(g, state.elapsed).open) reason = `${g.id} ${g.name} is closed in ${PALETTES[state.zone].title}.`;
+  else if (!sender || sender.zone === state.zone || sender.gateId !== g.id) reason = 'your partner is not at this gate in the other zone.';
+  else if (!addItem(msg.itemId)) reason = 'bag is full (8 slots).';
+  postParty({ type: 'handoff-result', id: msg.id, from: clientId, to: msg.from, ok: !reason, reason: reason ?? '' });
+  if (!reason && g && item) {
+    addLog(`Partner passed ${item.name} through ${g.id} ${g.name}. You did not cross (R12).`);
+    refreshHud();
+  } else {
+    addLog(`Hand-off refused: ${reason}`);
+    refreshHud();
+  }
+}
+
+function handleHandoffResult(msg: { id: string; ok: boolean; reason: string }): void {
+  const pending = state.handoffPending;
+  if (!pending || pending.id !== msg.id) return;
+  const item = ITEM_BY_ID[pending.itemId];
+  const g = GATES.find((x) => x.id === pending.gateId);
+  state.handoffPending = null;
+  if (msg.ok) {
+    removeItem(pending.itemId);
+    const where = g ? `${g.id} ${g.name}` : 'the gate';
+    addLog(`Passed ${item?.name ?? 'item'} through ${where}. Neither player crossed (R12).`);
+  } else {
+    addLog(`Hand-off failed: ${msg.reason || 'your partner refused.'}`);
+  }
   refreshHud();
 }
 
@@ -671,6 +1098,17 @@ shopOverlay.addEventListener('click', (e) => {
   if (e.target === shopOverlay) closeShop();
 });
 
+handoffCard.addEventListener('click', (e) => {
+  const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+  if (!target || (target as HTMLButtonElement).disabled) return;
+  if (target.dataset.action === 'close') closeHandoff();
+  else if (target.dataset.action === 'pass') passItem(target.dataset.id ?? '');
+});
+
+handoffOverlay.addEventListener('click', (e) => {
+  if (e.target === handoffOverlay) closeHandoff();
+});
+
 // ----- Input -----
 const keys = new Set<string>();
 const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -684,9 +1122,11 @@ window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') {
     if (state.shopOpen) closeShop();
+    else if (state.handoffOpen) closeHandoff();
     return;
   }
   if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyF') openHandoff();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -745,9 +1185,11 @@ addLog('Breachline — 3D slice 1b. You start in Marrow Bay (Modern).');
 addLog('Buy a stabilizer and wards at the Market shop (L5). Take each key from its landmark.');
 addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always open; the hazard hurts without its ward).');
 addLog('Health 100. Hazard: 10 health/s. Zero health: downed 30 s, then wake at the zone shop (R16, R19–R20).');
+addLog('R12 hand-off: open a second tab with ?zone=scifi (or ?zone=fantasy). Stand at an open timed gate and press F.');
 const requestedZone = new URLSearchParams(location.search).get('zone');
 const startZone: Zone = requestedZone === 'scifi' || requestedZone === 'fantasy' ? requestedZone : 'modern';
 applyZone(startZone);
+initParty();
 resize();
 loadingEl?.remove();
 
@@ -763,7 +1205,7 @@ function stepGame(dt: number): void {
     state.downed.left -= dt;
     if (state.downed.left <= 0) wakeAtShop();
   } else {
-    if (state.shopOpen) {
+    if (state.shopOpen || state.handoffOpen) {
       player.update(dt, { forward: 0, strafe: 0 });
     } else if (state.channel) {
       if (moving) {
@@ -799,6 +1241,14 @@ function stepGame(dt: number): void {
   }
   // Clock: day is 72 real minutes at 1x. One real second = 1/60 game minute at 1x.
   state.elapsed += (dt * state.speed) / 60;
+  if (state.handoffOpen && state.handoffGateId) {
+    const hg = GATES.find((x) => x.id === state.handoffGateId);
+    if (hg && !gateStatus(hg, state.elapsed).open) {
+      addLog(`Hand-off window closed for ${hg.id} ${hg.name}.`);
+      closeHandoff();
+      refreshHud();
+    }
+  }
 }
 
 if (import.meta.env.DEV) {
@@ -815,6 +1265,14 @@ if (import.meta.env.DEV) {
     GATE_POS,
     LANDMARK_POS,
     pickupVisuals,
+    handoff: { open: openHandoff, close: closeHandoff, pass: passItem, vm: handoffVm },
+    party: {
+      clientId,
+      joinedAt,
+      leader: leaderId,
+      list: () => [...peers.values()].map((p) => ({ ...p })),
+      sendPresence,
+    },
     tick: simulateForTest,
   };
 }
@@ -822,6 +1280,12 @@ if (import.meta.env.DEV) {
 // One drawn frame: camera, sky, animations, HUD and render.
 function renderFrame(dtRaw: number, timeSec: number): void {
   player.updateCamera(camera, dtRaw);
+  const ownGateId = timedGateAtPlayer()?.id ?? null;
+  if (ownGateId !== lastOwnGateId) {
+    lastOwnGateId = ownGateId;
+    uiDirty = true;
+    sendPresence();
+  }
   const dark = isDark(state.elapsed);
   if (`${state.zone}:${dark ? 'dark' : 'light'}` !== lastSkyKey) applySky(state.zone, dark);
   zoneWorlds[state.zone].update(timeSec, state.paused ? 0 : dtRaw, dark);
