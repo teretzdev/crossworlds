@@ -13,6 +13,7 @@ import {
   makeRng,
 } from '../data/world';
 import { buildLandmarks } from './landmarks';
+import { buildHingeFront } from './hinge';
 import {
   flatPolygon,
   makeEnvTexture,
@@ -1083,6 +1084,8 @@ export function buildZone(zone: Zone, shadowSize = 2048): ZoneWorld {
 
   const landmarks = buildLandmarks(zone);
   group.add(landmarks.group);
+  // The Hinge front (clinic / Ward Nine / hospice) at Foundry Row: one footprint, three skins.
+  group.add(buildHingeFront(zone));
 
   const atmosphere: ZoneAtmosphere = {
     background: cfg.background,

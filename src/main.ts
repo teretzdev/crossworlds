@@ -24,7 +24,7 @@ import {
   moneyLabel,
 } from './data/shops';
 import { KEY_HINTS, RANK_TITLES, getJobs, rankForJobs, type JobDef } from './data/jobs';
-import { GATE_POS, KEY_PICKUPS, LANDMARK_POS, SPAWN } from './data/world';
+import { GATE_POS, HINGE_STAND, KEY_PICKUPS, LANDMARK_POS, SPAWN, canStand, groundHeight } from './data/world';
 import {
   CHANNEL_SECONDS,
   DOWNED_SECONDS,
@@ -43,6 +43,7 @@ import {
 import { buildGateMarkers, buildKeyPickup, type GateMarkerSet, type KeyPickupVisual } from './scene/markers';
 import { buildZone, type ZoneWorld } from './scene/world';
 import { PlayerRig } from './scene/player';
+import { HALL_DIAL, HALL_DOORS, HALL_ORIGIN, HALL_START, buildHingeHall, hallWalkable, hallWorld, type HallDoor } from './scene/hinge';
 import { renderShop, type ShopJobVM, type ShopViewModel } from './ui/shop';
 import { renderHandoff, type HandoffViewModel } from './ui/handoff';
 
@@ -69,6 +70,7 @@ const moneyEl = el<HTMLDivElement>('#money');
 const bagEl = el<HTMLDivElement>('#bag');
 const bagCount = el<HTMLSpanElement>('#bagCount');
 const gatesEl = el<HTMLDivElement>('#gates');
+const gatesTitle = el<HTMLHeadingElement>('#gatesTitle');
 const logEl = el<HTMLDivElement>('#log');
 const promptEl = el<HTMLDivElement>('#prompt');
 const promptText = el<HTMLSpanElement>('#promptText');
@@ -90,6 +92,8 @@ interface Stack {
 
 const state = {
   zone: 'modern' as Zone,
+  inHinge: true, // true = Hinge Hall interior; false = town
+  dialZone: 'modern' as Zone, // Room Dial setting (H4)
   elapsed: 0, // game minutes since start of day 1
   speed: 1,
   paused: false,
@@ -214,6 +218,8 @@ const pickupVisuals: KeyPickupVisual[] = KEY_PICKUPS.map((p) => {
 });
 
 const player = new PlayerRig(scene, SPAWN.x, SPAWN.z);
+const hinge = buildHingeHall();
+scene.add(hinge.group);
 
 function resize(): void {
   const w = sceneEl.clientWidth;
@@ -507,7 +513,7 @@ function keyWhere(g: GateDef): string {
 
 // R16: an unstable gate's hazard hurts in its own zone near the gate, unless the ward is in the bag.
 function hazardExposure(): GateDef | null {
-  if (state.downed || state.shopOpen) return null;
+  if (state.downed || state.shopOpen || state.inHinge) return null;
   for (const g of GATES) {
     if (g.kind !== 'unstable' || !g.hazard || !g.hazardZone) continue;
     if (g.hazardZone !== state.zone || hasWard(g)) continue;
@@ -601,8 +607,10 @@ function shopVm(): ShopViewModel {
 function partyHtml(): string {
   const ownGate = timedGateAtPlayer();
   const rows: string[] = [
-    `<div class="party-row"><div><strong>You</strong> · ${PALETTES[state.zone].title}</div><div class="party-state">${
-      ownGate ? `at ${ownGate.id} ${ownGate.name}` : 'not at a timed gate'
+    `<div class="party-row"><div><strong>You</strong> · ${
+      state.inHinge ? 'The Hinge' : PALETTES[state.zone].title
+    }</div><div class="party-state">${
+      state.inHinge ? 'in the Hinge Hall' : ownGate ? `at ${ownGate.id} ${ownGate.name}` : 'not at a timed gate'
     }</div></div>`,
   ];
   const list = [...peers.values()].sort((a, b) => b.seen - a.seen);
@@ -627,13 +635,21 @@ function partyHtml(): string {
 
 function refreshHud(): void {
   const pal = PALETTES[state.zone];
-  zoneName.textContent = pal.title;
-  zoneSub.textContent = pal.subtitle;
-  bannerTitle.textContent = pal.title;
-  bannerSub.textContent = pal.subtitle;
+  if (state.inHinge) {
+    zoneName.textContent = 'THE HINGE';
+    zoneSub.textContent = 'Hinge Hall · old Marrow Ironworks';
+    bannerTitle.textContent = 'THE HINGE';
+    bannerSub.textContent = 'Hinge Hall · Doctor Marrow';
+  } else {
+    zoneName.textContent = pal.title;
+    zoneSub.textContent = pal.subtitle;
+    bannerTitle.textContent = pal.title;
+    bannerSub.textContent = pal.subtitle;
+  }
+  const purseZone = state.inHinge ? state.dialZone : state.zone;
   moneyEl.innerHTML = ZONE_ORDER.map(
     (z) =>
-      `<div class="money-row${z === state.zone ? ' current' : ''}"><span class="money-zone">${PALETTES[z].title}</span><span>${moneyLabel(
+      `<div class="money-row${z === purseZone ? ' current' : ''}"><span class="money-zone">${PALETTES[z].title}</span><span>${moneyLabel(
         z,
         state.currencies[z],
       )}</span></div>`,
@@ -684,9 +700,34 @@ function applySky(zone: Zone, dark: boolean): void {
   lastSkyKey = `${zone}:${night ? 'dark' : 'light'}`;
 }
 
+// The Hinge Hall has its own warm interior light, separate from the town sky.
+function applyHingeSky(): void {
+  if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color();
+  (scene.background as THREE.Color).setHex(0x120b08);
+  const fog = scene.fog as THREE.FogExp2;
+  fog.color.setHex(0x1b110c);
+  fog.density = 0.014;
+  scene.environment = zoneWorlds.modern.atmosphere.envDay;
+  scene.environmentIntensity = 0.32;
+  (gradePass.uniforms.uTint.value as THREE.Color).setRGB(1.05, 0.99, 0.92);
+  gradePass.uniforms.uVignette.value = 0.42;
+  renderer.toneMappingExposure = 1.08;
+  bloomPass.strength = 0.36;
+  bloomPass.radius = 0.55;
+  bloomPass.threshold = 0.78;
+  lastSkyKey = 'hinge';
+}
+
+function showHingeHall(): void {
+  hinge.group.visible = true;
+  for (const z of ZONE_ORDER) zoneWorlds[z].group.visible = false;
+}
+
 function applyZone(zone: Zone): void {
   state.zone = zone;
+  state.inHinge = false;
   state.hazardHit = null;
+  hinge.group.visible = false;
   for (const z of ZONE_ORDER) zoneWorlds[z].group.visible = z === zone;
   const a = zoneWorlds[zone].atmosphere;
   applySky(zone, isDark(state.elapsed));
@@ -694,11 +735,130 @@ function applyZone(zone: Zone): void {
   bloomPass.strength = a.bloomStrength;
   bloomPass.radius = a.bloomRadius;
   bloomPass.threshold = a.bloomThreshold;
+  player.setCollision(canStand, groundHeight);
+  player.setCameraClamp(null);
   player.setZone(zone);
   document.body.dataset.zone = zone;
   uiDirty = true;
   refreshHud();
   sendPresence();
+}
+
+// ----- The Hinge: Hall start, three front doors, staff door in town -----
+const HALL_DOOR_WORLD = HALL_DOORS.map((door) => ({
+  door,
+  center: hallWorld(door.lx, door.lz),
+  inside: hallWorld(door.insideLx, door.insideLz),
+}));
+const HALL_DIAL_WORLD = hallWorld(HALL_DIAL.x, HALL_DIAL.z);
+
+function nearHallDoor(maxDist = 3.2): HallDoor | null {
+  let best: HallDoor | null = null;
+  let bestD = maxDist;
+  for (const d of HALL_DOOR_WORLD) {
+    const dist = Math.hypot(player.x - d.inside.x, player.z - d.inside.z);
+    if (dist < bestD) {
+      bestD = dist;
+      best = d.door;
+    }
+  }
+  return best;
+}
+
+// Walking into a doorway takes you out of the Hall.
+function atHallDoor(): HallDoor | null {
+  for (const d of HALL_DOOR_WORLD) {
+    if (Math.hypot(player.x - d.center.x, player.z - d.center.z) <= 1.05) return d.door;
+  }
+  return null;
+}
+
+function nearDial(): boolean {
+  return Math.hypot(player.x - HALL_DIAL_WORLD.x, player.z - HALL_DIAL_WORLD.z) <= 2.6;
+}
+
+// Keep the Hall camera inside the octagon walls, under the ceiling, and clear of the bench wall.
+function clampHallCamera(p: THREE.Vector3): void {
+  let lx = THREE.MathUtils.clamp(p.x - HALL_ORIGIN.x, -8.2, 8.2);
+  let lz = THREE.MathUtils.clamp(p.z - HALL_ORIGIN.z, -8.2, 8.2);
+  const sum = Math.abs(lx) + Math.abs(lz);
+  if (sum > 11.6) {
+    const k = 11.6 / sum;
+    lx *= k;
+    lz *= k;
+  }
+  p.x = HALL_ORIGIN.x + lx;
+  p.z = HALL_ORIGIN.z + lz;
+  p.y = Math.min(p.y, 5.35);
+}
+
+function cycleDial(): void {
+  const i = (ZONE_ORDER.indexOf(state.dialZone) + 1) % ZONE_ORDER.length;
+  state.dialZone = ZONE_ORDER[i];
+  hinge.setDial(state.dialZone);
+  addLog(`Room Dial set to ${PALETTES[state.dialZone].title}. Your purse highlight follows the dial. Back doors are not built yet (H4).`);
+  refreshHud();
+}
+
+// Put the player in the Hall: Hall walk rules, Hall camera, Hall light and HUD.
+function placeInHall(lp: { x: number; z: number }, camYaw: number): void {
+  showHingeHall();
+  player.setCollision(hallWalkable, () => 0);
+  player.setCameraClamp(clampHallCamera);
+  const wp = hallWorld(lp.x, lp.z);
+  player.placeAt(wp.x, wp.z);
+  player.camPitch = 0.34;
+  player.camDist = 6.8;
+  player.camYaw = camYaw;
+  applyHingeSky();
+  document.body.dataset.zone = 'hinge';
+  uiDirty = true;
+}
+
+function startInHinge(): void {
+  state.zone = 'modern';
+  state.inHinge = true;
+  state.dialZone = 'modern';
+  hinge.setDial('modern');
+  placeInHall(HALL_START, 0);
+  refreshHud();
+}
+
+function enterHinge(fromZone?: Zone): void {
+  closeShop();
+  closeHandoff();
+  state.channel = null;
+  state.hazardHit = null;
+  state.downed = null;
+  player.setDowned(false);
+  const zone = fromZone ?? state.zone;
+  state.zone = zone;
+  state.inHinge = true;
+  hinge.setDial(zone);
+  state.dialZone = zone;
+  const door = fromZone ? HALL_DOORS.find((d) => d.zone === zone) : null;
+  // Step a little into the hall from the door so the camera has room behind the player.
+  const lp = door ? { x: door.insideLx * 0.68, z: door.insideLz * 0.68 } : HALL_START;
+  placeInHall(lp, door ? Math.atan2(door.insideLx, door.insideLz) : 0);
+  addLog(`You step into the Hinge Hall through the ${door?.name ?? 'staff door'}. Walk out any of the three doors to the town.`);
+  refreshHud();
+}
+
+function exitThroughDoor(zone: Zone): void {
+  if (!state.inHinge) return;
+  const door = HALL_DOORS.find((d) => d.zone === zone);
+  applyZone(zone);
+  player.camPitch = 0.5;
+  player.camDist = 12.5;
+  player.camYaw = 0;
+  player.placeAt(HINGE_STAND.x, HINGE_STAND.z);
+  addLog(`You walk out the ${door?.name ?? 'door'} into ${PALETTES[zone].title}. Foundry Row, at the Hinge front.`);
+  refreshHud();
+  uiDirty = true;
+}
+
+function nearHingeFront(): boolean {
+  return !state.inHinge && Math.hypot(player.x - HINGE_STAND.x, player.z - HINGE_STAND.z) <= 2.4;
 }
 
 // ----- Gates and shop proximity -----
@@ -760,6 +920,12 @@ function computePrompt(): Prompt | null {
       tone: 'ok',
     };
   }
+  if (state.inHinge) {
+    const d = nearHallDoor();
+    if (d) return { text: `Walk through the ${d.name} to ${d.where}`, tone: 'ok' };
+    if (nearDial()) return { text: `E — Turn the Room Dial (now set to ${PALETTES[state.dialZone].title})`, tone: 'ok' };
+    return { text: 'Hinge Hall — walk out the Brass, Glass, or Rune Door to enter the town', tone: 'ok' };
+  }
   const pk = nearestPickup();
   if (pk) return { text: `E — Take ${pk.pickup.name} from the ${pk.pickup.source}`, tone: 'ok' };
   const g = nearestGate();
@@ -809,6 +975,7 @@ function computePrompt(): Prompt | null {
     };
   }
   if (isNearShop()) return { text: `E — Enter ${SHOPS[state.zone].name} (safe spot)`, tone: 'ok' };
+  if (nearHingeFront()) return { text: 'E — Enter the staff door (The Hinge)', tone: 'ok' };
   return null;
 }
 
@@ -832,15 +999,23 @@ function tickHud(prompt: Prompt | null): void {
   document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => {
     b.classList.toggle('active', Number(b.dataset.speed) === state.speed);
   });
-  gatesEl.innerHTML = GATES.filter((g) => g.link.includes(state.zone))
-    .map((g) => {
-      const r = gateReadiness(g);
-      const other = g.link[0] === state.zone ? g.link[1] : g.link[0];
-      return `<div class="gate-row${r.ready ? ' open' : ''}"><div><strong>${g.id}</strong> ${g.name} → ${
-        PALETTES[other].title
-      }</div><div class="gate-state">${r.status}</div></div>`;
-    })
-    .join('');
+  gatesTitle.textContent = state.inHinge ? 'Hinge doors' : 'Gates in this zone';
+  if (state.inHinge) {
+    gatesEl.innerHTML = HALL_DOORS.map(
+      (d) =>
+        `<div class="gate-row open"><div><strong>${d.name}</strong> → ${PALETTES[d.zone].title}</div><div class="gate-state">${d.where} · walk out</div></div>`,
+    ).join('');
+  } else {
+    gatesEl.innerHTML = GATES.filter((g) => g.link.includes(state.zone))
+      .map((g) => {
+        const r = gateReadiness(g);
+        const other = g.link[0] === state.zone ? g.link[1] : g.link[0];
+        return `<div class="gate-row${r.ready ? ' open' : ''}"><div><strong>${g.id}</strong> ${g.name} → ${
+          PALETTES[other].title
+        }</div><div class="gate-state">${r.status}</div></div>`;
+      })
+      .join('');
+  }
 
   if (!prompt) {
     promptEl.classList.add('hidden');
@@ -931,6 +1106,20 @@ function completeCrossing(): void {
 
 function interact(): void {
   if (state.shopOpen || state.handoffOpen || state.channel || state.downed) return;
+  if (state.inHinge) {
+    const d = atHallDoor() ?? nearHallDoor(2.4);
+    if (d) {
+      exitThroughDoor(d.zone);
+      return;
+    }
+    if (nearDial()) {
+      cycleDial();
+      return;
+    }
+    addLog('Hinge Hall: walk through the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy). The Room Dial is in the center.');
+    refreshHud();
+    return;
+  }
   const pk = nearestPickup();
   if (pk) {
     if (!addItem(pk.pickup.id)) {
@@ -950,6 +1139,10 @@ function interact(): void {
   }
   if (isNearShop()) {
     openShop();
+    return;
+  }
+  if (nearHingeFront()) {
+    enterHinge(state.zone);
     return;
   }
   addLog('Nothing here. Timed: B01, B03, B10. Keyed: B02, B05, B06 (take the key first). Unstable: B07–B09 (always open; the hazard hurts without its ward).');
@@ -1403,21 +1596,30 @@ dom.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    player.camDist = THREE.MathUtils.clamp(player.camDist + e.deltaY * 0.012, 7, 24);
+    player.camDist = THREE.MathUtils.clamp(player.camDist + e.deltaY * 0.012, 6.5, 24);
   },
   { passive: false },
 );
 
 // ----- Start -----
-addLog('Breachline — 3D slice 1b. You start in Marrow Bay (Modern).');
-addLog('Buy gear at the Market shop (L5), take the keys from their landmarks, and use the breaches.');
+addLog('Breachline — Hinge start. You are Doctor Lazarus Marrow in the Hinge Hall.');
+addLog('Walk through the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy) to step out into the town.');
+addLog('In town: buy gear at the Market shop (L5), take the keys from their landmarks, and use the breaches.');
 addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always open; the hazard hurts without its ward).');
 addLog('Health 100. Hazard: 10 health/s. Zero health: downed 30 s, then wake at the zone shop (R16, R19–R20).');
 addLog('Shop jobs: take a job at the Market shop. Finish 3 jobs for Rank 2, 8 for Rank 3. Wards, anchors and key recharge need Rank 3.');
 addLog('R12 hand-off: open a second tab with ?zone=scifi (or ?zone=fantasy). Stand at an open timed gate and press F.');
 const requestedZone = new URLSearchParams(location.search).get('zone');
-const startZone: Zone = requestedZone === 'scifi' || requestedZone === 'fantasy' ? requestedZone : 'modern';
-applyZone(startZone);
+const startZone: Zone | null =
+  requestedZone === 'modern' || requestedZone === 'scifi' || requestedZone === 'fantasy' ? requestedZone : null;
+if (startZone) {
+  applyZone(startZone);
+  player.placeAt(SPAWN.x, SPAWN.z);
+  addLog(`Test start: ${PALETTES[startZone].title}. You skipped the Hinge start with ?zone=${startZone}.`);
+  refreshHud();
+} else {
+  startInHinge();
+}
 initParty();
 resize();
 loadingEl?.remove();
@@ -1449,23 +1651,29 @@ function stepGame(dt: number): void {
     } else {
       player.update(dt, input);
     }
-    // R16 hazard damage. R13: damage cancels a crossing.
-    const hz = hazardExposure();
-    if (hz) {
-      if (state.hazardHit !== hz.id) {
-        state.hazardHit = hz.id;
-        const wardName = WARD_KINDS[hz.ward ?? ''] ?? 'ward';
-        addLog(`Hazard: ${hz.hazard}! You have no ${wardName}. You lose ${HAZARD_DPS} health a second.`);
+    if (state.inHinge) {
+      // Stepping into a doorway walks you out to that layer's front (Brass / Glass / Rune Door).
+      const out = atHallDoor();
+      if (out) exitThroughDoor(out.zone);
+    } else {
+      // R16 hazard damage. R13: damage cancels a crossing.
+      const hz = hazardExposure();
+      if (hz) {
+        if (state.hazardHit !== hz.id) {
+          state.hazardHit = hz.id;
+          const wardName = WARD_KINDS[hz.ward ?? ''] ?? 'ward';
+          addLog(`Hazard: ${hz.hazard}! You have no ${wardName}. You lose ${HAZARD_DPS} health a second.`);
+        }
+        if (state.channel) {
+          addLog(`Crossing cancelled: ${hz.hazard} damage (R13).`);
+          state.channel = null;
+          refreshHud();
+        }
+        state.health = Math.max(0, state.health - HAZARD_DPS * dt);
+        if (state.health <= 0) goDown(hz);
+      } else if (state.hazardHit) {
+        state.hazardHit = null;
       }
-      if (state.channel) {
-        addLog(`Crossing cancelled: ${hz.hazard} damage (R13).`);
-        state.channel = null;
-        refreshHud();
-      }
-      state.health = Math.max(0, state.health - HAZARD_DPS * dt);
-      if (state.health <= 0) goDown(hz);
-    } else if (state.hazardHit) {
-      state.hazardHit = null;
     }
   }
   // Clock: day is 72 real minutes at 1x. One real second = 1/60 game minute at 1x.
@@ -1507,6 +1715,16 @@ if (import.meta.env.DEV) {
       sendPresence,
     },
     tick: simulateForTest,
+    hinge: {
+      enter: enterHinge,
+      exitTo: exitThroughDoor,
+      dial: cycleDial,
+      doors: HALL_DOOR_WORLD,
+      dialWorld: HALL_DIAL_WORLD,
+      start: hallWorld(HALL_START.x, HALL_START.z),
+    },
+    HINGE_STAND,
+    canStand,
   };
 }
 
@@ -1520,12 +1738,17 @@ function renderFrame(dtRaw: number, timeSec: number): void {
     sendPresence();
   }
   const dark = isDark(state.elapsed);
-  if (`${state.zone}:${dark ? 'dark' : 'light'}` !== lastSkyKey) applySky(state.zone, dark);
-  zoneWorlds[state.zone].update(timeSec, state.paused ? 0 : dtRaw, dark);
-  const gateActive: Record<string, boolean> = {};
-  for (const g of GATES) gateActive[g.id] = gateReadiness(g).ready;
-  for (const z of ZONE_ORDER) gateMarkers[z].update(timeSec, gateActive);
-  for (const pv of pickupVisuals) if (!pv.taken) pv.update(timeSec);
+  if (state.inHinge) {
+    if (lastSkyKey !== 'hinge') applyHingeSky();
+    hinge.update(timeSec, state.paused ? 0 : dtRaw);
+  } else {
+    if (`${state.zone}:${dark ? 'dark' : 'light'}` !== lastSkyKey) applySky(state.zone, dark);
+    zoneWorlds[state.zone].update(timeSec, state.paused ? 0 : dtRaw, dark);
+    const gateActive: Record<string, boolean> = {};
+    for (const g of GATES) gateActive[g.id] = gateReadiness(g).ready;
+    for (const z of ZONE_ORDER) gateMarkers[z].update(timeSec, gateActive);
+    for (const pv of pickupVisuals) if (!pv.taken) pv.update(timeSec);
+  }
   tickHud(computePrompt());
   if (uiDirty) {
     refreshHud();

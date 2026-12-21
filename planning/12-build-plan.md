@@ -161,11 +161,39 @@ Checks in the local browser (Dec 21, 2026):
 
 Screenshot: `docs/screenshots/slice3-shop-jobs.png` (1280 x 720 PNG, Rift & Co. at Rank 3, Day 3 board with an active job).
 
+## Hinge Hall start (Dec 21, 2026)
+
+Small first step of the Hinge from `planning/13-evil-lab.md` (H1, H2, H4, and the front at Foundry Row).
+
+- **Start in the Hall.** The game now starts in the Hinge Hall as Doctor Lazarus Marrow. `?zone=modern`, `?zone=scifi` or `?zone=fantasy` still starts in that town (this keeps the R12 two-tab test working).
+- **Hinge Hall** (`src/scene/hinge.ts`): an octagon room in its own space at (0, −230), far from the town map. Black-and-white checker floor, worn red carpet runners with a center medallion, wainscot and brass rail, octagon walls and ceiling, oculus ring and light over the center, and dust motes. Three-Faced Bust on the south-west wall (three faces, one for each layer) on a base with the Three-Faced Seal (red drop in a white ring, cut with three notches). Applause board on the south-east wall (1 Chuckle up to 5 The Marrow Laugh). Lab bench with five glowing jars and the old ironworks furnace on the south wall. Sconces and two lamp posts.
+- **Room Dial (H4):** brass dial in the center with three colored marks. Press E near it to turn it: Modern, Sci-fi, Fantasy, then back to Modern. The pointer turns, the mark lights up, and the HUD purse highlight follows the dial.
+- **Three front doors (H2):** Brass Door (west) to Marrow House Free Clinic (Marrow Bay), Glass Door (north) to Marrow Reclamation · Ward Nine (Marrow Grid), Rune Door (east) to The Hospice of Saint Lazarus (Marrowhold). Each door has a label above it and its own glow. Walk into a doorway (or press E near it) to step out into that zone's town at the Hinge front. While you are in the Hall, the HUD gate panel lists the three doors.
+- **Hinge front in town:** one building on Foundry Row, world (18.5, −9.8), one block from the north bank. It has one footprint and three skins by zone (clinic, Ward Nine, hospice). The public door is on the front; the staff door is right of center with the Three-Faced Seal and a SUPPLY plate. Stand at the staff door in town and press E to go back into the Hall at that layer's door. A keepout stops random town buildings from overlapping it, and its box blocks walking.
+- **Scientist look** (`src/scene/player.ts`): wild white hair with tufts, brass goggles with lit lenses pushed up on the forehead, white lab coat over a dark tailcoat, dark red bow tie, brass buttons, dark green rubber gloves, dark trousers and brown shoes. He is used in all zones; only the ground ring color changes with the zone.
+- **Hall camera:** the Hall uses a shorter camera (pitch 0.34, distance 6.8) and keeps the camera inside the octagon walls and under the ceiling. This stops the furnace and walls from blocking the view of the player. The town camera is unchanged (pitch 0.5, distance 12.5).
+- **Build guesses:** Hall start at (0, 2.6) local, just south of the Room Dial; E near the dial turns it, and the dial sets the current layer focus and the HUD purse highlight (back rooms are not built); the three front names; Hinge front size 6.2 × 5.6 × 4.2 with the staff door at x + 1.95.
+- **Dev hooks:** `__breachline.hinge` (`enter`, `exitTo`, `dial`, `doors`, `dialWorld`, `start`), `__breachline.HINGE_STAND`, `__breachline.canStand`.
+
+Checks in the local browser (Dec 21, 2026):
+
+- Clean reload starts in the Hall: banner THE HINGE, zone line `Hinge Hall · old Marrow Ironworks`, gate panel `Hinge doors` with the three doors, and no console errors.
+- Walked from the start around the Room Dial to the Glass Door with real key events: prompt `Walk through the Glass Door to …`, then the game switched to MARROW GRID with the player at the Hinge front and prompt `E — Enter the staff door (The Hinge)`.
+- Walked out the Brass Door (MARROW BAY), Rune Door (MARROWHOLD) and Glass Door (MARROW GRID). Pressed E at the staff door each time: the player came back into the Hall at that layer's door, with the Room Dial set to that layer.
+- Pressed E at the Room Dial three times: Modern, Sci-fi, Fantasy, with the prompt and the purse highlight following.
+- Pressed E near a door inside the Hall: steps out through that door.
+- Hazard damage is off in the Hall (`hazardExposure()` is null).
+- `?zone=scifi` starts in MARROW GRID town, the HUD gate list is back, and a BFS over `canStand` found a walkable path from SPAWN to the staff door (HINGE_STAND).
+- `npm run build` passes (tsc + vite).
+
+Screenshot: `docs/screenshots/hinge-hall.png` (1280 x 720 PNG: Hall start view with Doctor Marrow, the Room Dial, the Glass Door, and the HUD door list).
+
 ## Build order after this
 
 1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).
 2. ~~Two-client test for hand-off (R12). First try two browser tabs on one PC.~~ Done as a local two-tab test (see the hand-off section above). Real network multiplayer is still open.
 3. ~~Shop jobs and ranks 2–3.~~ Done (see the shop jobs section above).
+3b. ~~Hinge start: Hall, three front doors, scientist look, Hinge front in town.~~ Done (see the Hinge Hall start section above).
 4. Heat and guards.
 5. "The Quiet Ledger" mission steps.
 6. WorldSmith batch 2 and licence check (W6).

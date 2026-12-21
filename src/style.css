@@ -68,6 +68,24 @@ body[data-zone='fantasy'] {
   --line: #2a3623;
 }
 
+body[data-zone='hinge'] {
+  color-scheme: dark;
+  --page: #140d0a;
+  --hud-bg: #1b110d;
+  --hud-border: #3e2a1e;
+  --text: #f2e4cd;
+  --muted: #c2a27e;
+  --accent: #d9a441;
+  --accent-soft: #33231a;
+  --card: #201510;
+  --chip: #36251a;
+  --btn-text: #1a1108;
+  --warn: #ff9a5a;
+  --ok: #9fdf80;
+  --slot: #241811;
+  --line: #3a281c;
+}
+
 #app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 372px;

@@ -70,6 +70,14 @@ export const LANDMARK_POS: Record<string, Poi> = {
 
 export const SPAWN: Poi = { x: wx(START_POS.x), z: wz(START_POS.y) };
 
+// ----- The Hinge (planning/13-evil-lab.md) -----
+// The Hinge sits at the old Marrow Ironworks: west end of Foundry Row, one block from the north bank.
+export const HINGE_FRONT = { x: wx(985), z: wz(462) }; // front building center (18.5, -9.8)
+export const HINGE_SIZE = { w: 6.2, h: 5.6, d: 4.2 };
+// Staff door on the south face; HINGE_STAND is where you stand outside and where you exit to.
+export const HINGE_STAFF_DOOR = { x: HINGE_FRONT.x + 1.95, z: HINGE_FRONT.z + HINGE_SIZE.d / 2 + 0.06 };
+export const HINGE_STAND = { x: HINGE_STAFF_DOOR.x, z: HINGE_FRONT.z + HINGE_SIZE.d / 2 + 2.1 };
+
 export const GATE_POS: Record<string, Poi> = Object.fromEntries(
   GATES.map((g) => [g.id, { x: wx(g.pos[0]), z: wz(g.pos[1]) }]),
 );
@@ -131,6 +139,7 @@ const KEEPOUT: Array<{ x: number; z: number; r: number }> = [
   { x: LANDMARK_POS.shop.x, z: LANDMARK_POS.shop.z, r: 2.9 },
   { x: LANDMARK_POS.docks.x + 3, z: LANDMARK_POS.docks.z, r: 3.2 },
   { x: LANDMARK_POS.harbor.x, z: LANDMARK_POS.harbor.z, r: 2.6 },
+  { x: HINGE_FRONT.x, z: HINGE_FRONT.z + 0.6, r: 5.6 }, // Hinge front and its forecourt
   ...GATES.map((g) => ({ x: GATE_POS[g.id].x, z: GATE_POS[g.id].z, r: 2.0 })),
   ...KEY_PICKUPS.map((p) => ({ x: p.x, z: p.z, r: 1.8 })),
 ];
@@ -264,6 +273,13 @@ export function onLand(x: number, z: number): boolean {
 }
 
 export function hitsBuilding(x: number, z: number, r: number): boolean {
+  if (
+    x > HINGE_FRONT.x - HINGE_SIZE.w / 2 - r &&
+    x < HINGE_FRONT.x + HINGE_SIZE.w / 2 + r &&
+    z > HINGE_FRONT.z - HINGE_SIZE.d / 2 - r &&
+    z < HINGE_FRONT.z + HINGE_SIZE.d / 2 + r
+  )
+    return true;
   for (const b of BUILDINGS) {
     if (x > b.x - b.w / 2 - r && x < b.x + b.w / 2 + r && z > b.z - b.d / 2 - r && z < b.z + b.d / 2 + r) return true;
   }

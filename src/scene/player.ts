@@ -7,12 +7,14 @@ export interface MoveInput {
   strafe: number;
 }
 
-const ZONE_STYLE: Record<Zone, { jacket: string; accent: string; glow: number }> = {
-  modern: { jacket: '#2f4f6b', accent: '#4fb3e8', glow: 0.4 },
-  scifi: { jacket: '#18233f', accent: '#3fe6ff', glow: 2.4 },
-  fantasy: { jacket: '#3c5a34', accent: '#f0c96a', glow: 1.2 },
+const ZONE_STYLE: Record<Zone, { accent: string; glow: number }> = {
+  modern: { accent: '#4fb3e8', glow: 0.4 },
+  scifi: { accent: '#3fe6ff', glow: 2.4 },
+  fantasy: { accent: '#f0c96a', glow: 1.2 },
 };
 
+// Doctor Lazarus Marrow (planning/13-evil-lab.md): tall, thin, wild white hair,
+// a white lab coat over a dark tailcoat, rubber gloves, brass goggles pushed up on his forehead.
 export class PlayerRig {
   readonly group = new THREE.Group();
   x: number;
@@ -23,7 +25,6 @@ export class PlayerRig {
   camPitch = 0.5;
   camDist = 12.5;
 
-  private readonly jacketMat: THREE.MeshStandardMaterial;
   private readonly accentMat: THREE.MeshStandardMaterial;
   private readonly legL = new THREE.Group();
   private readonly legR = new THREE.Group();
@@ -31,6 +32,9 @@ export class PlayerRig {
   private readonly armR = new THREE.Group();
   private walkPhase = 0;
   private downed = false;
+  private canWalk: (x: number, z: number) => boolean = canStand;
+  private ground: (x: number, z: number) => number = groundHeight;
+  private camClamp: ((p: THREE.Vector3) => void) | null = null;
   private readonly camPos = new THREE.Vector3();
   private readonly camLook = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
@@ -40,17 +44,22 @@ export class PlayerRig {
   constructor(scene: THREE.Scene, x: number, z: number) {
     this.x = x;
     this.z = z;
-    this.jacketMat = new THREE.MeshStandardMaterial({ color: ZONE_STYLE.modern.jacket, roughness: 0.75, metalness: 0.1 });
     this.accentMat = new THREE.MeshStandardMaterial({
       color: ZONE_STYLE.modern.accent,
       emissive: ZONE_STYLE.modern.accent,
       emissiveIntensity: ZONE_STYLE.modern.glow,
       roughness: 0.4,
     });
-    const pants = new THREE.MeshStandardMaterial({ color: '#1c2330', roughness: 0.85 });
-    const boots = new THREE.MeshStandardMaterial({ color: '#11151c', roughness: 0.6, metalness: 0.15 });
+    const coat = new THREE.MeshStandardMaterial({ color: '#ece6d8', roughness: 0.88 });
+    const coatShade = new THREE.MeshStandardMaterial({ color: '#cfc7b5', roughness: 0.9 });
+    const tailcoat = new THREE.MeshStandardMaterial({ color: '#2e241d', roughness: 0.85 });
+    const trousers = new THREE.MeshStandardMaterial({ color: '#231f1c', roughness: 0.88 });
+    const shoes = new THREE.MeshStandardMaterial({ color: '#2a1d14', roughness: 0.62 });
+    const gloves = new THREE.MeshStandardMaterial({ color: '#2f4a3f', roughness: 0.6 });
     const skin = new THREE.MeshStandardMaterial({ color: '#e3bc96', roughness: 0.7 });
-    const pack = new THREE.MeshStandardMaterial({ color: '#30363f', roughness: 0.7, metalness: 0.2 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#f2f0ea', roughness: 0.95 });
+    const brass = new THREE.MeshStandardMaterial({ color: '#c9973f', roughness: 0.32, metalness: 0.78 });
+    const lens = new THREE.MeshStandardMaterial({ color: '#ffd27a', emissive: '#ffb347', emissiveIntensity: 1.1, roughness: 0.25 });
 
     const add = (mesh: THREE.Mesh, parent: THREE.Object3D = this.group): THREE.Mesh => {
       mesh.castShadow = true;
@@ -62,47 +71,77 @@ export class PlayerRig {
     // Legs (pivot at the hip)
     this.legL.position.set(-0.16, 0.72, 0);
     this.legR.position.set(0.16, 0.72, 0);
-    add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), pants), this.legL).position.y = -0.36;
-    add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), pants), this.legR).position.y = -0.36;
-    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), boots), this.legL).position.set(0, -0.68, 0.06);
-    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), boots), this.legR).position.set(0, -0.68, 0.06);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), trousers), this.legL).position.y = -0.36;
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.72, 10), trousers), this.legR).position.y = -0.36;
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), shoes), this.legL).position.set(0, -0.68, 0.06);
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.32), shoes), this.legR).position.set(0, -0.68, 0.06);
     this.group.add(this.legL, this.legR);
 
-    // Torso and head
-    const torso = add(new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.5, 6, 14), this.jacketMat));
+    // Long lab-coat skirt and torso
+    const skirt = add(new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.47, 0.62, 14), coat));
+    skirt.position.set(0, 0.78, -0.02);
+    const torso = add(new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.5, 6, 14), coat));
     torso.position.y = 1.2;
     torso.scale.set(1, 1, 0.82);
-    const head = add(new THREE.Mesh(new THREE.SphereGeometry(0.23, 18, 14), skin));
-    head.position.y = 1.82;
-    const hair = add(new THREE.Mesh(new THREE.SphereGeometry(0.235, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: '#2a2018', roughness: 0.9 })));
-    hair.position.y = 1.84;
-    hair.rotation.x = -0.25;
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.07, 0.07), this.accentMat);
-    visor.position.set(0, 1.85, 0.2);
-    this.group.add(visor);
-    for (const sx of [-0.37, 0.37]) {
-      const pad = add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), this.jacketMat));
-      pad.position.set(sx, 1.53, 0);
-      pad.scale.set(1.05, 0.78, 1.0);
+
+    // Dark tailcoat front, bow tie, and brass buttons
+    const lapel = add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 0.06), tailcoat));
+    lapel.position.set(0, 1.28, 0.235);
+    const lapelShade = add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.05), tailcoat));
+    lapelShade.position.set(0, 1.34, 0.265);
+    const bow = add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: '#7a1f1c', roughness: 0.7 })));
+    bow.position.set(0, 1.58, 0.22);
+    for (const by of [1.42, 1.29, 1.16, 1.03]) {
+      const btn = add(new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), brass));
+      btn.position.set(0.1, by, 0.27);
+      const btn2 = add(new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), brass));
+      btn2.position.set(-0.1, by, 0.27);
+    }
+    // Coat pocket flaps
+    for (const sx of [-0.2, 0.2]) {
+      const pocket = add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.03), coatShade));
+      pocket.position.set(sx, 0.86, 0.31);
     }
 
-    // Arms (pivot at the shoulder)
+    // Head, wild white hair, and brass goggles pushed up on the forehead
+    const head = add(new THREE.Mesh(new THREE.SphereGeometry(0.23, 18, 14), skin));
+    head.position.y = 1.82;
+    const hairCap = add(new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat));
+    hairCap.position.y = 1.86;
+    hairCap.rotation.x = -0.22;
+    const tufts: Array<[number, number, number, number, number]> = [
+      [-0.2, 2.04, 0.02, 0.7, 0.9],
+      [0.2, 2.03, 0.03, 0.7, -0.9],
+      [-0.09, 2.14, -0.06, 0.3, 0.25],
+      [0.11, 2.12, -0.08, 0.3, -0.3],
+      [0, 2.05, -0.2, 0.8, 0],
+      [-0.17, 1.98, 0.13, 0.5, 1.1],
+    ];
+    for (const [tx, ty, tz, rz, rx] of tufts) {
+      const tuft = add(new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.26, 7), hairMat));
+      tuft.position.set(tx, ty, tz);
+      tuft.rotation.set(rx, 0, rz);
+    }
+    const strap = add(new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.028, 8, 24), brass));
+    strap.position.set(0, 1.94, 0.01);
+    strap.rotation.x = 1.32;
+    for (const gx of [-0.1, 0.1]) {
+      const rim = add(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 14), brass));
+      rim.position.set(gx, 1.99, 0.13);
+      rim.rotation.x = 0.9;
+      const glass = add(new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.056, 12), lens));
+      glass.position.set(gx, 2.0, 0.14);
+      glass.rotation.x = 0.9;
+    }
+
+    // Arms (pivot at the shoulder), with rubber-gloved hands
     this.armL.position.set(-0.4, 1.5, 0);
     this.armR.position.set(0.4, 1.5, 0);
-    add(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.46, 4, 10), this.jacketMat), this.armL).position.y = -0.3;
-    add(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.46, 4, 10), this.jacketMat), this.armR).position.y = -0.3;
+    add(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.46, 4, 10), coat), this.armL).position.y = -0.3;
+    add(new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.46, 4, 10), coat), this.armR).position.y = -0.3;
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), gloves), this.armL).position.y = -0.63;
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), gloves), this.armR).position.y = -0.63;
     this.group.add(this.armL, this.armR);
-
-    // Backpack with glowing strip
-    const bag = add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.22), pack));
-    bag.position.set(0, 1.22, -0.33);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.03), this.accentMat);
-    strip.position.set(0, 1.3, -0.45);
-    this.group.add(strip);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.035, 8, 24), this.accentMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.y = 1.6;
-    this.group.add(collar);
 
     // Ring under the feet so the player reads on dark ground
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.035, 8, 36), this.accentMat);
@@ -110,14 +149,24 @@ export class PlayerRig {
     ring.position.y = 0.04;
     this.group.add(ring);
 
-    this.y = groundHeight(x, z);
+    this.y = this.ground(x, z);
     this.group.position.set(x, this.y, z);
     scene.add(this.group);
   }
 
+  // Town and Hinge Hall use different walk rules; the caller swaps them on enter and exit.
+  setCollision(canWalk: (x: number, z: number) => boolean, ground: (x: number, z: number) => number = () => 0): void {
+    this.canWalk = canWalk;
+    this.ground = ground;
+  }
+
+  // Rooms (the Hinge Hall) can keep the camera inside their walls; towns pass null.
+  setCameraClamp(clamp: ((p: THREE.Vector3) => void) | null): void {
+    this.camClamp = clamp;
+  }
+
   setZone(zone: Zone): void {
     const s = ZONE_STYLE[zone];
-    this.jacketMat.color.set(s.jacket);
     this.accentMat.color.set(s.accent);
     this.accentMat.emissive.set(s.accent);
     this.accentMat.emissiveIntensity = s.glow;
@@ -126,7 +175,7 @@ export class PlayerRig {
   placeAt(x: number, z: number): void {
     this.x = x;
     this.z = z;
-    this.y = groundHeight(x, z);
+    this.y = this.ground(x, z);
     this.group.position.set(x, this.y, z);
     this.camInit = false;
   }
@@ -145,8 +194,8 @@ export class PlayerRig {
       const dirZ = -Math.cos(this.camYaw) * f - Math.sin(this.camYaw) * s;
       const nx = this.x + dirX * speed * dt;
       const nz = this.z + dirZ * speed * dt;
-      if (canStand(nx, this.z)) this.x = nx;
-      if (canStand(this.x, nz)) this.z = nz;
+      if (this.canWalk(nx, this.z)) this.x = nx;
+      if (this.canWalk(this.x, nz)) this.z = nz;
       const target = Math.atan2(dirX, dirZ);
       let diff = target - this.facing;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -157,7 +206,7 @@ export class PlayerRig {
       this.walkPhase *= Math.max(0, 1 - dt * 9);
     }
 
-    this.y = groundHeight(this.x, this.z);
+    this.y = this.ground(this.x, this.z);
     const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.04 : 0;
     this.group.position.set(this.x, this.y + (this.downed ? 0.3 : bob), this.z);
     this.group.rotation.y = this.facing;
@@ -190,6 +239,7 @@ export class PlayerRig {
     this.camPos.lerp(this.desired, kPos);
     this.camLook.lerp(this.lookTarget, kLook);
     if (this.camPos.y < 1.1) this.camPos.y = 1.1;
+    if (this.camClamp) this.camClamp(this.camPos);
     camera.position.copy(this.camPos);
     camera.lookAt(this.camLook);
   }
