@@ -36,12 +36,19 @@ Villain campaign: files 13–19 add a separate mode and the record of its build.
 
 ## Open questions
 
-1. What is the real game name?
-2. Are the town names "Marrow Bay / Marrow Grid / Marrowhold" good, or change them?
-3. Party size: 3 players (one per zone) or 6 players (two teams of 3)?
-4. Do we build Modern + one breach to one zone first? (Recommend yes.)
-5. Three currencies at 1:1, or one shared currency?
-6. Can items pass through a breach without a player crossing? (Rule R12 says yes, during a window.)
+1. What is the real game name? — **Decided Dec 23, 2026:** keep **Breachline** for now. Pick a real name later.
+2. Are the town names "Marrow Bay / Marrow Grid / Marrowhold" good, or change them? — **Open.** Suggestions wanted.
+3. Party size: 3 players (one per zone) or 6 players (two teams of 3)? — **Decided Dec 23, 2026:** 6 players, two teams of 3.
+4. Do we build Modern + one breach to one zone first? — **Closed:** all three zone skins are built.
+5. Three currencies at 1:1, or one shared currency? — **Open.** The build keeps three currencies at 1:1 with a 10% exchange fee as a guess.
+6. Can items pass through a breach without a player crossing? (Rule R12 says yes, during a window.) — **Decided Dec 23, 2026:** yes. Hand-offs work at open timed gates.
+
+Also decided Dec 23, 2026:
+
+- **Shipping:** digital only for now.
+- **Licence:** all rights reserved (Jason James, 2026). Outside reference material is not reused; its licence is decided later.
+- **Real network play:** use a free option that is built into the browser. No paid service.
+- **Push default:** merge and push to `main` by default.
 
 Closed town questions (10 districts, map labels, 72-minute day, later places) are listed at the end of `10-town-plan.md`.
 

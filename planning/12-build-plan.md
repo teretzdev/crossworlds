@@ -11,7 +11,7 @@ This file records the build choices and the first 3D build. It follows `10-town-
 5. **Start money is a test grant.** Each player starts with $150, 150 chips, and 150 crowns. This lets a tester buy one stabilizer (100) and one local resource (10) in each zone. Remove it when the mission economy starts. **Guess.**
 6. **Use the agreed prices and rules as written.** Stabilizers at 100, gate finders at 60, consumables at 30, resources at 10, other zones' resources buy at 20, exchange at 1:1 with a 10% fee.
 7. **Open shop ranks stay locked for now.** Rank 1 stock is open: stabilizer, gate finder, consumable, resource. Rank 2 (key copies, hints) and Rank 3 (wards, anchors, key recharge) show as locked until shop jobs exist.
-8. **Do not block on the open questions.** Name, party size, and shared currency do not block the 3D loop. Keep "Breachline" as the working title and 3 players (one per zone) as the first party shape.
+8. **Do not block on the open questions.** Name, party size, and shared currency do not block the 3D loop. Keep "Breachline" as the working title (confirmed for now, Dec 23, 2026). Party shape is now two teams of 3 (Dec 23, 2026). Money stays open: the build keeps three currencies at 1:1 as a guess.
 9. **Check the licence (W6) before shipping.** WorldSmith text is not in this build. All game text is written from our planning docs.
 
 ## What is in the first 3D build
@@ -277,7 +277,7 @@ Checks in the cloud browser with `__breachline` and `__breachline.tick` (Dec 23,
 4. ~~Heat and guards.~~ Started (first slice, see the heat and guards section above): local heat per zone, patrol guards, chases, cross-zone warrant, safe-shop pause. Open: Quiet Ledger and Vault alarm guards, path-finding, hiding, jail, Echo alarm, caper jobs adding heat.
 5. "The Quiet Ledger" mission steps.
 6. WorldSmith batch 2 and licence check (W6).
-7. Remaining Marrow Saint steps 5–9: other monsters, Capers 3–6, real network, audio, minimap, labels, mobile.
+7. Remaining Marrow Saint steps 5–9: other monsters, Capers 3–6, real network, audio, minimap, labels, mobile. Real network choice (Dec 23, 2026): a free option built into the browser; no paid service.
 
 ## How to run
 
