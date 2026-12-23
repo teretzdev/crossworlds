@@ -4,7 +4,7 @@ Export of this chat from the first user message (2026-12-20 11:54 UTC) to the ha
 
 Repo: https://github.com/teretzdev/crossworlds
 Branch: `freebuff/ws-mad-scientist-lair-with-interdimensional-capers`
-Commit at export: `4c9f56a` (lab steps 1–4 + `planning/18-session-summary.md`); this export is in the next commit.
+Commits: `4c9f56a` (lab steps 1–4 + `planning/18-session-summary.md`), `ddbedc5` (first export), and the commit that adds this update. Main folders: `src/`, `planning/`, `docs/screenshots/`, `raw/`.
 
 Tool results are condensed to the decisions and checks they produced. Full design data is in `planning/01`–`planning/18` in the repo.
 
@@ -50,6 +50,7 @@ Tool results are condensed to the decisions and checks they produced. Full desig
 36. **2026-12-22 23:58** — "finish up then make a doc summarizing all this convos work"
 37. **2026-12-23 00:07** — "Commit and push the uncommitted Hinge lab work (steps 1–4 and planning/18-session-summary.md), then return the repo URL."
 38. **2026-12-23 16:08** — Hand-off prompt: export the chat, push all work, and reply with the build-chat template.
+39. **2026-12-23 (later)** — Same hand-off prompt again, with a 500-word limit and a request to save the session record and push it.
 
 ---
 
@@ -144,6 +145,14 @@ Ranked plan (from "suggest the most valuable next steps"):
 - Commit `4c9f56a`: "Add Caper 2, Suspicion, back doors and the Room Dial Lock" — 9 files, 958 insertions, 80 deletions. Pushed to `freebuff/ws-mad-scientist-lair-with-interdimensional-capers`. Repo URL returned: https://github.com/teretzdev/crossworlds
 
 ---
+
+### 2.8 Export and hand-off (turn 38 to now) — Dec 23
+
+- Wrote `planning/19-chat-export.md` (this file): all user messages verbatim, turn-by-turn summary, decisions, checks, key data, files.
+- Commit `ddbedc5`: added the export. Pushed to `freebuff/ws-mad-scientist-lair-with-interdimensional-capers`.
+- Checked that the GitHub repo is public (API `private: false`, HTTP 200). Links open without sign-in.
+- Replied with the build-chat hand-off template. Repo URL: https://github.com/teretzdev/crossworlds
+- This turn adds user message 39 and this section to the export, then commits and pushes again.
 
 ## 3. Game facts another chat must know
 
