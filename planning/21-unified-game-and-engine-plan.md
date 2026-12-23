@@ -12,6 +12,8 @@ One game. **Breachline** is the working title. It brings together:
 
 Build it in **Three.js** now. Move to **Unity** later.
 
+**Basis (Dec 23, 2026):** the Mecha Depot raid loop (prepare → enter → loot → fight or hide → old mecha or extract → result) is the core loop of the game. Raid rules and how each part maps into the game are in `23-raid-basis.md`. Where the two docs differ on the merged shape, `23` wins.
+
 ## How to keep the move cheap
 
 1. **Data and rules are engine-free.** Plain TypeScript/JSON in `src/data/` and `src/game/`. No Three.js imports there. All numbers, tables, schedules and save shapes live there.
