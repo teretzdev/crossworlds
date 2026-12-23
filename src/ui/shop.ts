@@ -11,6 +11,10 @@ import {
   KIND_ORDER,
   SELL_RESOURCE_PRICE,
   SHOPS,
+  TONIC_BATCH,
+  TONIC_BATCH_COST,
+  TONIC_HUM_AT,
+  TONIC_PRICE,
   ZONE_ORDER,
   moneyLabel,
 } from '../data/shops';
@@ -24,6 +28,7 @@ import {
   type JobKind,
 } from '../data/jobs';
 import { formatMMSS } from '../game/clock';
+import { CHARITY_COST, SUSPICION_MAX } from '../data/lab';
 
 export interface ShopStack {
   id: string;
@@ -45,7 +50,6 @@ export interface ShopViewModel {
   zone: Zone;
   currencies: Record<Zone, number>;
   bag: ShopStack[];
-  nextWaitLabel: 'dawn' | 'dusk';
   day: number;
   jobsDone: number;
   activeJobId: string | null;
@@ -54,6 +58,9 @@ export interface ShopViewModel {
   gateHint: string;
   keyRecharge: { left: number }; // game minutes left on the zone key recharge
   zoneKeyName: string;
+  tonic: { recipe: boolean; bottles: number; doses: number; hummed: boolean };
+  suspicion: number;
+  suspicionLabel: string;
 }
 
 function esc(text: string): string {
@@ -201,6 +208,52 @@ export function renderShop(card: HTMLElement, vm: ShopViewModel): void {
           })
           .join('');
 
+  const tonicSection = vm.tonic.recipe
+    ? `<section class="shop-sec">
+        <h3>Marrow Tonic — Caper 2</h3>
+        <div class="shop-row">
+          <div class="shop-info">
+            <div class="shop-item-name">Marrow Tonic <span class="tag">Bottle</span></div>
+            <div class="shop-desc">One bottle, three layers of good. Sells for ${esc(moneyLabel(zone, TONIC_PRICE))} in this layer. Bottles held: ${vm.tonic.bottles} · sold or given: ${vm.tonic.doses} (the ${TONIC_HUM_AT}th hums).</div>
+            <div class="shop-desc">${
+              vm.tonic.hummed
+                ? 'The 10th bottle hummed. Auditor Halden Vex heard it through her Kestrel monitoring contract, which covers all three layers.'
+                : 'Batch of 3 costs 30 local money to bottle. A clean recipe, so trust in the cure is real.'
+            }</div>
+          </div>
+          <div class="shop-act">
+            <button class="btn" data-action="tonic-sell" ${vm.tonic.bottles <= 0 ? 'disabled' : ''}>Sell 1 — ${esc(
+              moneyLabel(zone, TONIC_PRICE),
+            )}</button>
+            <button class="btn ghost" data-action="tonic-brew" ${
+              vm.currencies[zone] < TONIC_BATCH_COST ? 'disabled' : ''
+            }>Brew ${TONIC_BATCH} — ${esc(moneyLabel(zone, TONIC_BATCH_COST))}</button>
+          </div>
+        </div>
+      </section>`
+    : '';
+
+  const charityDisabled = vm.suspicion <= 0;
+  const tonicCharityDisabled = charityDisabled || !vm.tonic.recipe || vm.tonic.bottles < TONIC_BATCH;
+  const coverSection = `<section class="shop-sec">
+      <h3>Cover — Suspicion in this layer</h3>
+      <div class="shop-row">
+        <div class="shop-info">
+          <div class="shop-item-name">Suspicion <span class="tag">${esc(PALETTES[zone].title)}</span></div>
+          <div class="shop-desc">Meter: ${vm.suspicion} / ${SUSPICION_MAX} — ${esc(vm.suspicionLabel)}. A charity day spends ${esc(
+            moneyLabel(zone, CHARITY_COST),
+          )} or ${TONIC_BATCH} Marrow Tonic bottles to lower this layer by 1. At ${SUSPICION_MAX}, the Raid starts.</div>
+        </div>
+        <div class="shop-act">
+          <div class="price">−1</div>
+          <button class="btn" data-action="charity-money" ${
+            charityDisabled || vm.currencies[zone] < CHARITY_COST ? 'disabled' : ''
+          }>Charity day — ${esc(moneyLabel(zone, CHARITY_COST))}</button>
+          <button class="btn ghost" data-action="charity-tonic" ${tonicCharityDisabled ? 'disabled' : ''}>Charity day — ${TONIC_BATCH} tonic bottles</button>
+        </div>
+      </div>
+    </section>`;
+
   const out = Math.floor(EXCHANGE_AMOUNT * (1 - EXCHANGE_FEE));
   const exchangeButtons = ZONE_ORDER.flatMap((from) =>
     ZONE_ORDER.filter((to) => to !== from).map((to) => {
@@ -260,11 +313,14 @@ export function renderShop(card: HTMLElement, vm: ShopViewModel): void {
       <h3>Exchange money — 1:1, 10% fee (R23)</h3>
       <div class="exchange-grid">${exchangeButtons}</div>
     </section>
+    ${coverSection}
+    ${tonicSection}
     <section class="shop-sec">
       <h3>Wait at this safe spot (R30)</h3>
       <div class="wait-row">
-        <span class="shop-note">Skip time to the next ${vm.nextWaitLabel}.</span>
-        <button class="btn" data-action="wait">Wait to next ${vm.nextWaitLabel}</button>
+        <span class="shop-note">Skip time to the next storm window or dusk.</span>
+        <button class="btn" data-action="wait-storm">Wait to next storm window</button>
+        <button class="btn" data-action="wait-dusk">Wait to next dusk</button>
       </div>
     </section>
     <p class="shop-foot">No weapons in the shop. Guards do not enter (R22). Prices and ranks: planning/04-breacher-shops.md.</p>

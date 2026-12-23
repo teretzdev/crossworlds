@@ -8,13 +8,13 @@ import {
   MAP_ORIGIN,
   ROOM_DOOR,
   THEATRE_ORIGIN,
+  suspicionTitle,
   type CaperJobDef,
   type CaperStage,
 } from '../data/lab';
 import { makeGlowTexture } from './textures';
 import { canvasTexture, makeLabelTexture } from './hinge';
 
-const CAPER = CAPERS[0];
 const ZONE_LETTER: Record<Zone, string> = { modern: 'M', scifi: 'S', fantasy: 'F' };
 
 const std = (color: string, opts: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial =>
@@ -46,6 +46,7 @@ function makeBoard(w: number, h: number, pw: number, ph: number): Board {
 const SERIF = "Georgia, 'Times New Roman', serif";
 
 function drawCaperBoard(ctx: CanvasRenderingContext2D, w: number, h: number, view: MapRoomView): void {
+  const caper = CAPERS[view.caperIndex] ?? CAPERS[0];
   ctx.fillStyle = '#0d1b17';
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#9a7a3a';
@@ -54,10 +55,10 @@ function drawCaperBoard(ctx: CanvasRenderingContext2D, w: number, h: number, vie
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f0c96a';
   ctx.font = `bold 50px ${SERIF}`;
-  ctx.fillText(CAPER.title.toUpperCase(), w / 2, 76);
+  ctx.fillText(caper.title.toUpperCase(), w / 2, 76);
   ctx.font = `italic 25px ${SERIF}`;
   ctx.fillStyle = '#d8cfb8';
-  ctx.fillText('Caper 1 · three layer jobs, one borrowed storm', w / 2, 114);
+  ctx.fillText(caper.tagline, w / 2, 114);
   let status: string;
   let statusColor: string;
   if (view.stage === 'idle') {
@@ -67,13 +68,13 @@ function drawCaperBoard(ctx: CanvasRenderingContext2D, w: number, h: number, vie
     status = 'IN PROGRESS — finish the three jobs in the town.';
     statusColor = '#ffd27a';
   } else {
-    status = 'DONE — the storm is caught. Wake the Colossus in the Theatre.';
+    status = caper.doneLine;
     statusColor = '#9fdf80';
   }
   ctx.font = `bold 23px ${SERIF}`;
   ctx.fillStyle = statusColor;
   ctx.fillText(status, w / 2, 162);
-  CAPER.jobs.forEach((job, i) => {
+  caper.jobs.forEach((job, i) => {
     const y = 226 + i * 68;
     const done = !!view.jobs[job.zone];
     ctx.strokeStyle = job.color;
@@ -98,11 +99,7 @@ function drawCaperBoard(ctx: CanvasRenderingContext2D, w: number, h: number, vie
   ctx.textAlign = 'center';
   ctx.font = `21px ${SERIF}`;
   ctx.fillStyle = '#e8dcc0';
-  ctx.fillText(
-    `Plan aloud +${CAPER.planApplause} Applause · Bolt +${CAPER.charges} storm charges · All 3 jobs +${CAPER.finishApplause} Applause`,
-    w / 2,
-    h - 24,
-  );
+  ctx.fillText(caper.rewardLine, w / 2, h - 24);
 }
 
 function drawGateBoard(ctx: CanvasRenderingContext2D, w: number, h: number, elapsed: number): void {
@@ -140,7 +137,7 @@ function drawGateBoard(ctx: CanvasRenderingContext2D, w: number, h: number, elap
   });
 }
 
-function drawCoverBoard(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+function drawCoverBoard(ctx: CanvasRenderingContext2D, w: number, h: number, suspicion: Record<Zone, number>): void {
   ctx.fillStyle = '#12101a';
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#6a4a7a';
@@ -173,10 +170,15 @@ function drawCoverBoard(ctx: CanvasRenderingContext2D, w: number, h: number): vo
     ctx.fillStyle = '#c8bcd0';
     ctx.fillText(bogey, 56, y + 54);
   });
+  const worst = Math.max(suspicion.modern, suspicion.scifi, suspicion.fantasy);
   ctx.textAlign = 'center';
-  ctx.font = `22px ${SERIF}`;
-  ctx.fillStyle = '#9fdf80';
-  ctx.fillText('Cover is clean · Suspicion 0 / 6 (Saint) in all three layers', w / 2, h - 26);
+  ctx.font = `bold 22px ${SERIF}`;
+  ctx.fillStyle = worst <= 1 ? '#9fdf80' : worst >= 4 ? '#ff8a6a' : '#ffd27a';
+  ctx.fillText(
+    `Suspicion — M ${suspicion.modern} · S ${suspicion.scifi} · F ${suspicion.fantasy} / 6 (${suspicionTitle(worst)})`,
+    w / 2,
+    h - 26,
+  );
 }
 
 // ----- Shared room pieces -----
@@ -232,8 +234,10 @@ function addDoorToHall(group: THREE.Group, glowTex: THREE.Texture): void {
 // ----- The Map Room: plot the next caper at the town model -----
 
 export interface MapRoomView {
+  caperIndex: number;
   stage: CaperStage;
   jobs: Record<Zone, boolean>;
+  suspicion: Record<Zone, number>;
 }
 
 export interface MapRoom {
@@ -447,15 +451,11 @@ export function buildMapRoom(): MapRoom {
   gateBoard.mesh.position.set(8.1, 2.9, -1.0);
   gateBoard.mesh.rotation.y = -Math.PI / 2;
   group.add(gateBoard.mesh);
-  const coverTex = canvasTexture(640, 460, (g, w, h) => drawCoverBoard(g, w, h));
   box(0.1, 2.3, 3.12, frameMat, -8.16, 2.9, -1.0);
-  const coverMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.85, 2.05),
-    new THREE.MeshStandardMaterial({ map: coverTex, emissiveMap: coverTex, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.8 }),
-  );
-  coverMesh.position.set(-8.1, 2.9, -1.0);
-  coverMesh.rotation.y = Math.PI / 2;
-  group.add(coverMesh);
+  const coverBoard = makeBoard(640, 460, 2.85, 2.05);
+  coverBoard.mesh.position.set(-8.1, 2.9, -1.0);
+  coverBoard.mesh.rotation.y = Math.PI / 2;
+  group.add(coverBoard.mesh);
 
   // Entrance door to the Hall.
   addDoorToHall(group, glowTex);
@@ -519,17 +519,24 @@ export function buildMapRoom(): MapRoom {
   }
 
   let caperSig = '';
+  let coverSig = '';
   let gateKey = '';
   return {
     group,
     update(timeSec: number, _dt: number, elapsed: number, view: MapRoomView): void {
       model.rotation.y = Math.sin(timeSec * 0.12) * 0.6;
       globeBall.rotation.y = timeSec * 0.35;
-      const sig = `${view.stage}:${view.jobs.modern ? 1 : 0}${view.jobs.scifi ? 1 : 0}${view.jobs.fantasy ? 1 : 0}`;
+      const sig = `${view.caperIndex}:${view.stage}:${view.jobs.modern ? 1 : 0}${view.jobs.scifi ? 1 : 0}${view.jobs.fantasy ? 1 : 0}`;
       if (sig !== caperSig) {
         caperSig = sig;
         drawCaperBoard(capBoard.ctx, 1000, 500, view);
         capBoard.tex.needsUpdate = true;
+      }
+      const csig = `${view.suspicion.modern}${view.suspicion.scifi}${view.suspicion.fantasy}`;
+      if (csig !== coverSig) {
+        coverSig = csig;
+        drawCoverBoard(coverBoard.ctx, 640, 460, view.suspicion);
+        coverBoard.tex.needsUpdate = true;
       }
       const timed = GATES.filter((g) => g.kind === 'timed');
       const key = timed
@@ -991,7 +998,7 @@ export interface JobMarker {
   update(timeSec: number, show: boolean): void;
 }
 
-export function buildJobMarker(job: CaperJobDef): JobMarker {
+export function buildJobMarker(job: CaperJobDef, caperTag: string): JobMarker {
   const group = new THREE.Group();
   const glowTex = makeGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.4)');
   const ring = new THREE.Mesh(
@@ -1028,7 +1035,7 @@ export function buildJobMarker(job: CaperJobDef): JobMarker {
   const labelTex = makeLabelTexture(
     [
       { text: job.action.toUpperCase(), size: 38, color: job.color },
-      { text: 'THE BORROWED THUNDER · THE HINGE', size: 20, color: '#eadfc8', bold: false },
+      { text: caperTag, size: 20, color: '#eadfc8', bold: false },
     ],
     640,
     170,

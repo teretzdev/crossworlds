@@ -18,6 +18,10 @@ import {
   KIND_LABEL,
   SELL_RESOURCE_PRICE,
   SHOPS,
+  TONIC_BATCH,
+  TONIC_BATCH_COST,
+  TONIC_HUM_AT,
+  TONIC_PRICE,
   WARD_KINDS,
   ZONE_ORDER,
   isSmallItem,
@@ -38,7 +42,8 @@ import {
   formatMMSS,
   gateStatus,
   isDark,
-  nextDawnOrDusk,
+  nextDusk,
+  nextStormWindow,
 } from './game/clock';
 import { buildGateMarkers, buildKeyPickup, type GateMarkerSet, type KeyPickupVisual } from './scene/markers';
 import { buildZone, type ZoneWorld } from './scene/world';
@@ -46,28 +51,38 @@ import { PlayerRig } from './scene/player';
 import { HALL_DIAL, HALL_DOORS, HALL_ORIGIN, HALL_START, INNER_DOOR, buildHingeHall, hallWalkable, hallWorld, type HallDoor } from './scene/hinge';
 import {
   APPLAUSE_MAX,
+  BACK_DOORS,
   CAPERS,
+  CHARITY_COST,
   DIAL_MARKS,
   JAR_CAP,
+  LOCK_COOLDOWN_MINUTES,
+  LOCK_PLAQUE,
+  LOCK_SOCKETS,
+  LOCK_WINDOW_SECONDS,
   MAP_ORIGIN,
   ROOM_DOOR,
   ROOM_DOOR_INSIDE,
   ROOM_NAMES,
   ROOM_START,
+  SUSPICION_MAX,
   THEATRE_ORIGIN,
   VAT_CHARGES,
   VAT_MINUTES,
   applauseTitle,
+  backDoorById,
   isLabRoom,
   mapRoomWalkable,
   roomWorld,
+  suspicionTitle,
   theatreWalkable,
+  type BackDoorDef,
   type CaperJobDef,
   type CaperStage,
   type DialMark,
   type LabRoom,
 } from './data/lab';
-import { buildJobMarker, buildMapRoom, buildTheatre, type JobMarker } from './scene/lab';
+import { buildJobMarker, buildMapRoom, buildTheatre, type JobMarker, type MapRoomView } from './scene/lab';
 import { renderShop, type ShopJobVM, type ShopViewModel } from './ui/shop';
 import { renderHandoff, type HandoffViewModel } from './ui/handoff';
 
@@ -120,7 +135,7 @@ const state = {
   zone: 'modern' as Zone,
   inHinge: true, // true = Hinge Hall interior; false = town
   dialZone: 'modern' as Zone, // Room Dial setting (H4)
-  elapsed: 0, // game minutes since start of day 1
+  elapsed: 30, // game minutes since start of day 1 (Day 1 starts at 30:00)
   speed: 1,
   paused: false,
   currencies: { modern: 150, scifi: 150, fantasy: 150 } as Record<Zone, number>,
@@ -145,8 +160,29 @@ const state = {
   dialMark: 'modern' as DialMark,
   applause: 0,
   jars: 0,
+  suspicion: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
+  askedThisCaper: { modern: false, scifi: false, fantasy: false } as Record<Zone, boolean>,
   caper: 'idle' as CaperStage,
+  caperIndex: 0,
   caperJobs: { modern: false, scifi: false, fantasy: false } as Record<Zone, boolean>,
+  // Caper loot and Marrow Tonic (Caper 2, The Family Recipe).
+  voucher: false, // Kestrel static voucher from Caper 1 (jammer part)
+  jammer: false, // Null Choir jammer built from copper wire + voucher
+  nightJar: false, // Night Jar filled with 1 storm charge
+  tonicRecipe: false,
+  tonicBottles: 0,
+  tonicDoses: 0, // bottles sold or given, in any layer
+  tonicHummed: false, // true when the 10th bottle hums
+  patentParts: 0, // three-part Kestrel patent (0-3)
+  backDoors: [] as string[], // earned back-door tags
+  backDoorTag: '', // tag selected at the Hall back door
+  // Room Dial Lock (prompt 12): sockets loaded, phase keys turned, timer and cooldown.
+  lockSockets: { modern: false, scifi: false, fantasy: false } as Record<Zone, boolean>,
+  lockKeys: { modern: false, scifi: false, fantasy: false } as Record<Zone, boolean>,
+  lockTimer: 0, // real seconds left after the first phase key
+  lockCooldownUntil: 0, // game minute when the cooldown ends
+  lockLastZone: null as Zone | null,
+  lockSolved: false,
   vatReadyAt: null as number | null,
   colossus: false,
   log: [] as string[],
@@ -264,14 +300,15 @@ const theatre = buildTheatre();
 theatre.group.visible = false;
 scene.add(theatre.group);
 
-// Caper 1 job markers in the town (one in each layer skin).
-const CAPER = CAPERS[0];
-const jobMarkers: Array<{ marker: JobMarker; job: CaperJobDef }> = CAPER.jobs.map((job) => {
-  const marker = buildJobMarker(job);
-  marker.group.position.set(job.x, groundHeight(job.x, job.z), job.z);
-  zoneWorlds[job.zone].group.add(marker.group);
-  return { marker, job };
-});
+// Caper job markers in the town (one per caper job, in its layer skin).
+const jobMarkers: Array<{ caperIndex: number; marker: JobMarker; job: CaperJobDef }> = CAPERS.flatMap((caper, ci) =>
+  caper.jobs.map((job) => {
+    const marker = buildJobMarker(job, caper.markerTag);
+    marker.group.position.set(job.x, groundHeight(job.x, job.z), job.z);
+    zoneWorlds[job.zone].group.add(marker.group);
+    return { caperIndex: ci, marker, job };
+  }),
+);
 
 function resize(): void {
   const w = sceneEl.clientWidth;
@@ -644,7 +681,6 @@ function shopVm(): ShopViewModel {
     zone,
     currencies: state.currencies,
     bag: state.bag,
-    nextWaitLabel: isDark(state.elapsed) ? 'dawn' : 'dusk',
     day: state.day,
     jobsDone: state.jobsDone[zone],
     activeJobId: state.activeJob[zone],
@@ -653,6 +689,14 @@ function shopVm(): ShopViewModel {
     gateHint: state.gateHint[zone],
     keyRecharge: { left: keyGate ? keyCooldownLeft(keyGate) : 0 },
     zoneKeyName: keyGate?.keyItem ? (KEY_KINDS[keyGate.keyItem] ?? 'zone key') : 'zone key',
+    tonic: {
+      recipe: state.tonicRecipe,
+      bottles: state.tonicBottles,
+      doses: state.tonicDoses,
+      hummed: state.tonicHummed,
+    },
+    suspicion: state.suspicion[zone],
+    suspicionLabel: suspicionTitle(state.suspicion[zone]),
   };
 }
 
@@ -744,6 +788,9 @@ function refreshHud(): void {
   partyEl.innerHTML = partyHtml();
   if (state.shopOpen) renderShop(shopCard, shopVm());
   if (state.handoffOpen) refreshHandoffUi();
+  const selBack = selectedBackDoor();
+  hinge.setBackDoor(selBack?.tag ?? '', PALETTES[state.dialZone].title, !!selBack);
+  hinge.setLock(state.lockSockets, state.lockKeys, state.lockSolved);
 }
 
 let lastSkyKey = '';
@@ -794,6 +841,7 @@ function applyZone(zone: Zone): void {
   state.inHinge = false;
   state.room = 'hall';
   state.hazardHit = null;
+  whisperBeat(zone);
   hinge.group.visible = false;
   mapRoom.group.visible = false;
   theatre.group.visible = false;
@@ -822,6 +870,9 @@ const HALL_DOOR_WORLD = HALL_DOORS.map((door) => ({
 const HALL_DIAL_WORLD = hallWorld(HALL_DIAL.x, HALL_DIAL.z);
 const INNER_DOOR_WORLD = hallWorld(INNER_DOOR.lx, INNER_DOOR.lz);
 const INNER_DOOR_INSIDE = hallWorld(INNER_DOOR.insideLx, INNER_DOOR.insideLz);
+const BACK_DOOR_LOCAL = { lx: -5.91, lz: -5.91, insideLx: -4.2, insideLz: -4.2 };
+const BACK_DOOR_WORLD = hallWorld(BACK_DOOR_LOCAL.lx, BACK_DOOR_LOCAL.lz);
+const BACK_DOOR_INSIDE = hallWorld(BACK_DOOR_LOCAL.insideLx, BACK_DOOR_LOCAL.insideLz);
 const ROOM_DOOR_WORLD: Record<LabRoom, { door: { x: number; z: number }; inside: { x: number; z: number } }> = {
   map: { door: roomWorld('map', ROOM_DOOR.lx, ROOM_DOOR.lz), inside: roomWorld('map', ROOM_DOOR_INSIDE.lx, ROOM_DOOR_INSIDE.lz) },
   theatre: {
@@ -860,6 +911,12 @@ function nearInnerDoor(): boolean {
 }
 function atInnerDoor(): boolean {
   return state.room === 'hall' && Math.hypot(player.x - INNER_DOOR_WORLD.x, player.z - INNER_DOOR_WORLD.z) <= 1.05;
+}
+function nearBackDoor(): boolean {
+  return state.room === 'hall' && Math.hypot(player.x - BACK_DOOR_INSIDE.x, player.z - BACK_DOOR_INSIDE.z) <= 2.6;
+}
+function atBackDoor(): boolean {
+  return state.room === 'hall' && Math.hypot(player.x - BACK_DOOR_WORLD.x, player.z - BACK_DOOR_WORLD.z) <= 0.8;
 }
 function nearRoomDoor(): boolean {
   if (state.room === 'hall') return false;
@@ -1011,12 +1068,204 @@ function toHall(room: LabRoom): void {
   refreshHud();
 }
 
-// ----- Caper 1: The Borrowed Thunder (planning/14-capers.md) -----
+// ----- Back doors (H5) and the Room Dial Lock (prompt 12, planning/13) -----
+function earnedBackDoors(): BackDoorDef[] {
+  return state.backDoors.map((tag) => BACK_DOORS.find((b) => b.tag === tag)).filter((b): b is BackDoorDef => !!b);
+}
+function selectedBackDoor(): BackDoorDef | null {
+  return earnedBackDoors().find((b) => b.tag === state.backDoorTag) ?? null;
+}
+function cycleBackDoor(): void {
+  const list = earnedBackDoors();
+  if (list.length === 0) {
+    addLog('Back Doors: no tags yet. Capers earn brass tags (Caper 1: Docks; Caper 2: Glasshouse Shed and Market Cellar).');
+    refreshHud();
+    return;
+  }
+  const i = list.findIndex((b) => b.tag === state.backDoorTag);
+  const next = list[(i + 1) % list.length];
+  state.backDoorTag = next.tag;
+  addLog(`Back door tag set: ${next.tag} (${next.place}). Turn the Room Dial to a layer, then walk through the back door in the Hall.`);
+  refreshHud();
+}
+function travelBackDoor(tag: string): void {
+  const list = earnedBackDoors();
+  const bd = list.find((b) => b.tag === tag);
+  if (!bd) return;
+  const layer = state.dialZone;
+  if (state.suspicion[layer] >= 4) {
+    addSuspicion(layer, 1, `used the ${bd.tag} back door at Warrant talk`);
+  } else if (state.suspicion[layer] === 3 && list[0]?.tag === bd.tag) {
+    addSuspicion(layer, 1, `used the watched ${bd.tag} back door at Watched`);
+  }
+  applyZone(layer);
+  player.camPitch = 0.5;
+  player.camDist = 12.5;
+  player.camYaw = 0;
+  player.placeAt(bd.x, bd.z);
+  addLog(`You step out of the ${bd.tag} back door into ${PALETTES[layer].title} — ${bd.place}.`);
+  refreshHud();
+}
+function backDoorRowHtml(): string {
+  const bd = selectedBackDoor();
+  const count = earnedBackDoors().length;
+  return `<div class="gate-row${bd ? ' open' : ''}"><div><strong>Back Doors</strong> → ${
+    bd ? `${bd.tag} · ${PALETTES[state.dialZone].title}` : 'no tags yet'
+  }</div><div class="gate-state">${bd ? `${bd.place} · walk out` : `${count} tag${count === 1 ? '' : 's'} · capers earn tags`}</div></div>`;
+}
+
+const PHASE_KEY_NAMES: Record<Zone, string> = { modern: 'amber phase key', scifi: 'cyan phase key', fantasy: 'gold phase key' };
+
+function lockCooldownLeft(): number {
+  return Math.max(0, state.lockCooldownUntil - state.elapsed);
+}
+function socketsFilled(): number {
+  return LOCK_SOCKETS.filter((s) => state.lockSockets[s.zone]).length;
+}
+function socketsLoaded(): boolean {
+  return socketsFilled() === LOCK_SOCKETS.length;
+}
+function keysTurned(): number {
+  return ZONE_ORDER.filter((z) => state.lockKeys[z]).length;
+}
+function lockPrompt(): string {
+  if (state.lockSolved) return 'Dial Lock open';
+  const cd = lockCooldownLeft();
+  if (cd > 0) return `Dial Lock cooling ${formatMMSS(cd)}`;
+  if (!socketsLoaded()) return `load sockets (${socketsFilled()} / 3)`;
+  return `phase keys ${keysTurned()} / 3`;
+}
+function hingeFrontLockHint(): string | undefined {
+  if (state.lockSolved) return undefined;
+  const cd = lockCooldownLeft();
+  if (cd > 0) return `Room Dial Lock cooling down · ${formatMMSS(cd)} left`;
+  if (!socketsLoaded()) return undefined;
+  if (state.lockKeys[state.zone]) return `Room Dial Lock — ${PHASE_KEY_NAMES[state.zone]} already turned`;
+  return `R — Turn the ${PHASE_KEY_NAMES[state.zone]} (Room Dial Lock${
+    state.lockTimer > 0 ? ` · ${Math.ceil(state.lockTimer)} s left` : ''
+  })`;
+}
+function loadSockets(): void {
+  if (state.lockSolved) {
+    addLog('The Room Dial Lock is already open. The deep passage waits below the Hall.');
+    refreshHud();
+    return;
+  }
+  for (const s of LOCK_SOCKETS) {
+    if (state.lockSockets[s.zone]) continue;
+    if (!state.bag.some((b) => b.id === s.item && b.qty > 0)) continue;
+    removeItem(s.item);
+    state.lockSockets[s.zone] = true;
+    addLog(`Loaded the ${s.label} with 1 ${ITEM_BY_ID[s.item].name} (${socketsFilled()} / 3 sockets).`);
+    if (socketsLoaded()) {
+      addLog(
+        `All three sockets are loaded. Walk out a layer door and turn the three phase keys at the Hinge front in each layer within ${LOCK_WINDOW_SECONDS} s. The first turn starts the clock.`,
+      );
+    }
+    refreshHud();
+    return;
+  }
+  const missing = LOCK_SOCKETS.filter((s) => !state.lockSockets[s.zone]).map((s) => ITEM_BY_ID[s.item].name);
+  addLog(`Room Dial Lock: sockets ${socketsFilled()} / 3. Still missing: ${missing.join(', ')} (10 local money each in its own layer's shop).`);
+  refreshHud();
+}
+function lockAction(): void {
+  if (state.shopOpen || state.handoffOpen || state.channel || state.downed) return;
+  if (state.inHinge) {
+    if (state.room === 'hall' && nearDial()) {
+      loadSockets();
+    } else {
+      addLog('Room Dial Lock: stand at the Room Dial in the Hinge Hall and press R to load a socket.');
+      refreshHud();
+    }
+    return;
+  }
+  turnPhaseKey();
+}
+function turnPhaseKey(): void {
+  if (state.inHinge || !nearHingeFront()) {
+    addLog(`Phase keys turn only at the Hinge front in their own layer: stand at the staff door in ${PALETTES[state.zone].title}.`);
+    refreshHud();
+    return;
+  }
+  if (state.lockSolved) {
+    addLog('The Room Dial Lock is already open.');
+    refreshHud();
+    return;
+  }
+  const cd = lockCooldownLeft();
+  if (cd > 0) {
+    addLog(`The Room Dial Lock is cooling down. ${formatMMSS(cd)} left.`);
+    refreshHud();
+    return;
+  }
+  if (!socketsLoaded()) {
+    addLog(`The Room Dial Lock needs all three sockets loaded first (${socketsFilled()} / 3). Load them at the Room Dial in the Hinge Hall (R).`);
+    refreshHud();
+    return;
+  }
+  const z = state.zone;
+  if (state.lockKeys[z]) {
+    addLog(`The ${PHASE_KEY_NAMES[z]} is already turned.`);
+    refreshHud();
+    return;
+  }
+  if (keysTurned() === 0) state.lockTimer = LOCK_WINDOW_SECONDS;
+  state.lockKeys[z] = true;
+  state.lockLastZone = z;
+  if (keysTurned() === 3) {
+    solveDialLock();
+    return;
+  }
+  addLog(`You turn the ${PHASE_KEY_NAMES[z]} at the Hinge front. Phase keys ${keysTurned()} / 3 — ${Math.ceil(state.lockTimer)} s left.`);
+  refreshHud();
+}
+function solveDialLock(): void {
+  state.lockSolved = true;
+  state.lockTimer = 0;
+  const lit = ['vault-tunnel', 'harbor-lamp']
+    .map((id) => backDoorById(id)?.tag ?? '')
+    .filter((tag) => tag !== '' && state.backDoors.includes(tag));
+  const litText = lit.length
+    ? `Lit tags: ${lit.join(', ')}.`
+    : 'Vault Tunnel and Harbor Lamp Room tags light up when you earn them (Capers 3 and 5).';
+  addLog(`The Room Dial Lock opens! "${LOCK_PLAQUE}" The deep passage below the Hinge Hall is open. ${litText}`);
+  refreshHud();
+}
+function tickDialLock(dt: number): void {
+  if (state.lockSolved || state.lockTimer <= 0) return;
+  state.lockTimer -= dt;
+  if (state.lockTimer > 0) return;
+  state.lockTimer = 0;
+  state.lockKeys = { modern: false, scifi: false, fantasy: false };
+  state.lockCooldownUntil = state.elapsed + LOCK_COOLDOWN_MINUTES;
+  addLog(`A phase key was late. The Room Dial Lock resets and cools down for ${LOCK_COOLDOWN_MINUTES} game minutes.`);
+  if (state.lockLastZone) addSuspicion(state.lockLastZone, 1, 'late phase key at the Hinge front');
+}
+
+// ----- Capers: The Borrowed Thunder and The Family Recipe (planning/14-capers.md) -----
+function currentCaper(): (typeof CAPERS)[number] {
+  return CAPERS[state.caperIndex] ?? CAPERS[0];
+}
+function nextCaper(): (typeof CAPERS)[number] | null {
+  return CAPERS[state.caperIndex + 1] ?? null;
+}
 function jobsDoneCount(): number {
-  return CAPER.jobs.filter((j) => state.caperJobs[j.zone]).length;
+  return currentCaper().jobs.filter((j) => state.caperJobs[j.zone]).length;
 }
 function caperAllDone(): boolean {
-  return CAPER.jobs.every((j) => state.caperJobs[j.zone]);
+  return currentCaper().jobs.every((j) => state.caperJobs[j.zone]);
+}
+// What the next caper still needs before it can start (Caper 2: jammer parts and a filled Night Jar).
+function nextCaperBlockReason(): string | null {
+  const next = nextCaper();
+  if (!next) return null;
+  if (next.id === 'family-recipe') {
+    if (!state.voucher) return 'needs the Kestrel static voucher from Caper 1 (jammer part)';
+    if (!state.bag.some((s) => s.id === 'copper-wire' && s.qty > 0)) return 'needs copper wire (Modern shop, $10) for the jammer';
+    if (state.jars < 1) return 'needs 1 storm charge in a jar to fill the Night Jar';
+  }
+  return null;
 }
 
 const MAP_TABLE = { x: MAP_ORIGIN.x, z: MAP_ORIGIN.z };
@@ -1029,27 +1278,117 @@ function nearVat(): boolean {
   return state.room === 'theatre' && Math.hypot(player.x - VAT_WORLD.x, player.z - VAT_WORLD.z) <= 3.6;
 }
 
-function planCaper(): void {
-  if (state.caper === 'idle') {
-    state.caper = 'active';
-    state.applause = Math.min(APPLAUSE_MAX, state.applause + CAPER.planApplause);
+// Suspicion (planning/13-evil-lab.md): one track per layer, 0-6.
+function addSuspicion(zone: Zone, delta: number, reason: string): void {
+  const before = state.suspicion[zone];
+  const after = Math.max(0, Math.min(SUSPICION_MAX, before + delta));
+  if (after === before) return;
+  state.suspicion[zone] = after;
+  addLog(`Suspicion ${PALETTES[zone].title} ${before} → ${after} (${suspicionTitle(after)}): ${reason}.`);
+  if (after >= SUSPICION_MAX && before < SUSPICION_MAX) {
     addLog(
-      `You plan ${CAPER.title} aloud at the town model: ${CAPER.story} (+${CAPER.planApplause} Applause). Three jobs are marked in the town.`,
+      `RAID! Suspicion in ${PALETTES[zone].title} reached ${SUSPICION_MAX}. The Raid on Marrow House starts in this layer (prompt 14). Win: Suspicion drops to 2. Lose: the front closes for 2 game days.`,
     );
+  }
+}
+
+// At Whispers (2+), a local asks a question when the Doctor enters that layer during a caper.
+function whisperBeat(zone: Zone): void {
+  if (state.caper !== 'active' || state.askedThisCaper[zone]) return;
+  if (state.suspicion[zone] < 2) return;
+  state.askedThisCaper[zone] = true;
+  const who = zone === 'modern' ? 'a clinic clerk' : zone === 'scifi' ? 'a ward keeper' : 'a town patrol';
+  addLog(
+    `Whispers in ${PALETTES[zone].title}: ${who} asks Doctor Marrow a question. He answers in his public face with a warm story. No Suspicion gained.`,
+  );
+}
+
+function startCaperAloud(): void {
+  const c = currentCaper();
+  state.caper = 'active';
+  state.askedThisCaper = { modern: false, scifi: false, fantasy: false };
+  state.applause = Math.min(APPLAUSE_MAX, state.applause + c.planApplause);
+  addLog(
+    `You plan ${c.title} aloud at the town model: ${c.story} (+${c.planApplause} Applause). Three jobs are marked in the town.`,
+  );
+}
+
+function planCaper(): void {
+  const c = currentCaper();
+  if (state.caper === 'idle') {
+    startCaperAloud();
   } else if (state.caper === 'active') {
-    addLog(`${CAPER.title} is in progress: ${jobsDoneCount()} / ${CAPER.jobs.length} jobs done. The glowing marks in the town show the job spots.`);
+    addLog(`${c.title} is in progress: ${jobsDoneCount()} / ${c.jobs.length} jobs done. The glowing marks in the town show the job spots.`);
   } else {
-    addLog(`${CAPER.title} is done. The storm jars hold the charges. Mother's vat waits in the Theatre.`);
+    const next = nextCaper();
+    if (!next) {
+      addLog(`${c.title} is done. All planned capers are complete.`);
+    } else {
+      const block = nextCaperBlockReason();
+      if (block) {
+        addLog(`Caper ${state.caperIndex + 2} (${next.title}) cannot start yet: ${block}.`);
+      } else {
+        if (next.id === 'family-recipe') {
+          // Bench prep: build the Null Choir jammer, and a clone fills the Night Jar.
+          removeItem('copper-wire');
+          state.voucher = false;
+          state.jammer = true;
+          state.jars -= 1;
+          state.nightJar = true;
+          addLog(
+            'Prep on the Bench: copper wire + Kestrel voucher make the Null Choir jammer. A Hinge clone fills the Night Jar with 1 storm charge (empty jar now).',
+          );
+        }
+        state.caperIndex++;
+        state.caperJobs = { modern: false, scifi: false, fantasy: false };
+        startCaperAloud();
+      }
+    }
   }
   refreshHud();
 }
 
+function mapRoomView(): MapRoomView {
+  const showNext = state.caper === 'done' && state.caperIndex + 1 < CAPERS.length;
+  return {
+    caperIndex: showNext ? state.caperIndex + 1 : state.caperIndex,
+    stage: showNext ? 'idle' : state.caper,
+    jobs: showNext ? { modern: false, scifi: false, fantasy: false } : state.caperJobs,
+    suspicion: state.suspicion,
+  };
+}
+
 function jobHere(): CaperJobDef | null {
   if (state.inHinge || state.caper !== 'active') return null;
-  for (const job of CAPER.jobs) {
+  for (const job of currentCaper().jobs) {
     if (job.zone === state.zone && !state.caperJobs[job.zone] && Math.hypot(player.x - job.x, player.z - job.z) <= 2.4) return job;
   }
   return null;
+}
+
+function finishCaper(): void {
+  const c = currentCaper();
+  state.caper = 'done';
+  state.applause = Math.min(APPLAUSE_MAX, state.applause + c.finishApplause);
+  if (c.id === 'borrowed-thunder') {
+    state.jars = Math.min(JAR_CAP, state.jars + c.charges);
+    state.voucher = true;
+    if (!state.backDoors.includes('Docks')) state.backDoors.push('Docks');
+    if (!state.backDoorTag) state.backDoorTag = 'Docks';
+    setDialMark('scifi');
+    addLog(
+      `${c.title} is done! The storm jars catch ${c.charges} charges (${state.jars} / ${JAR_CAP}). +${c.finishApplause} Applause. Kestrel static voucher kept for the next caper's jammer. The Room Dial spins to ${PALETTES.scifi.title}. Take ${VAT_CHARGES} charges to the Theatre.`,
+    );
+  } else if (c.id === 'family-recipe') {
+    state.tonicRecipe = true;
+    state.tonicBottles += TONIC_BATCH;
+    state.patentParts = 3;
+    if (!state.backDoors.includes('Glasshouse Shed')) state.backDoors.push('Glasshouse Shed');
+    if (!state.backDoors.includes('Market Cellar')) state.backDoors.push('Market Cellar');
+    addLog(
+      `${c.title} is done! Loot: the Marrow Tonic recipe, ${TONIC_BATCH} tonic bottles (sell for ${TONIC_PRICE} local money each in any shop), the three-part Kestrel patent, and the Glasshouse Shed and Market Cellar back doors.${c.finishApplause ? ` +${c.finishApplause} Applause.` : ''}`,
+    );
+  }
 }
 
 function doCaperJob(job: CaperJobDef): void {
@@ -1060,16 +1399,17 @@ function doCaperJob(job: CaperJobDef): void {
     state.applause = Math.min(APPLAUSE_MAX, state.applause + job.applause);
     msg += ` +${job.applause} Applause.`;
   }
-  addLog(`${msg} (${jobsDoneCount()} / ${CAPER.jobs.length})`);
-  if (caperAllDone()) {
-    state.caper = 'done';
-    state.jars = Math.min(JAR_CAP, state.jars + CAPER.charges);
-    state.applause = Math.min(APPLAUSE_MAX, state.applause + CAPER.finishApplause);
-    setDialMark('scifi');
+  addLog(`${msg} (${jobsDoneCount()} / ${currentCaper().jobs.length})`);
+  if (currentCaper().id === 'family-recipe' && job.zone === 'modern') {
     addLog(
-      `${CAPER.title} is done! The storm jars catch ${CAPER.charges} charges (${state.jars} / ${JAR_CAP}). +${CAPER.finishApplause} Applause. The Room Dial spins to ${PALETTES.scifi.title}. Take ${VAT_CHARGES} charges to the Theatre.`,
+      'A gardener\'s child says the bloom smells like the Doctor\'s laugh. The Doctor answers sweetly; the crowd reads it as a joke. No Suspicion, no Applause.',
     );
   }
+  // Loud caper at Warrant talk (4+): a public scene in that layer adds +1 Suspicion.
+  if (job.applause > 0 && state.suspicion[job.zone] >= 4) {
+    addSuspicion(job.zone, 1, 'loud caper (public scene) in a layer at Warrant talk');
+  }
+  if (caperAllDone()) finishCaper();
   refreshHud();
 }
 
@@ -1092,7 +1432,7 @@ function useVat(): void {
     state.applause = Math.min(APPLAUSE_MAX, state.applause + 1);
     addLog("You wake the Stitched Colossus! It steps out of Mother's vat. +1 Applause.");
   } else if (state.jars < VAT_CHARGES) {
-    addLog(`Mother's vat needs ${VAT_CHARGES} storm charges (you have ${state.jars} / ${JAR_CAP}). Finish ${CAPER.title} first.`);
+    addLog(`Mother's vat needs ${VAT_CHARGES} storm charges (you have ${state.jars} / ${JAR_CAP}). Finish ${currentCaper().title} first.`);
   } else {
     state.jars -= VAT_CHARGES;
     state.vatReadyAt = state.elapsed + VAT_MINUTES;
@@ -1104,9 +1444,16 @@ function useVat(): void {
 }
 
 function tablePrompt(): string {
-  if (state.caper === 'idle') return `E — Plan ${CAPER.title} aloud (+${CAPER.planApplause} Applause)`;
-  if (state.caper === 'active') return `${CAPER.title}: ${jobsDoneCount()} / ${CAPER.jobs.length} jobs done — the board lists them`;
-  return `${CAPER.title} is done — the storm jars are charged`;
+  const c = currentCaper();
+  if (state.caper === 'idle') return `E — Plan ${c.title} aloud (+${c.planApplause} Applause)`;
+  if (state.caper === 'active') return `${c.title}: ${jobsDoneCount()} / ${c.jobs.length} jobs done — the board lists them`;
+  const next = nextCaper();
+  if (next) {
+    const block = nextCaperBlockReason();
+    if (block) return `Next: ${next.title} — ${block}`;
+    return `E — Plan Caper ${state.caperIndex + 2}: ${next.title} (build the jammer, fill the Night Jar)`;
+  }
+  return `${c.title} is done — all planned capers are complete`;
 }
 
 function vatPrompt(): string {
@@ -1203,8 +1550,15 @@ function computePrompt(): Prompt | null {
         if (isLabRoom(mark)) return { text: `E — Walk through the inner door into the ${ROOM_NAMES[mark]}`, tone: 'ok' };
         return { text: 'Inner door to the lab rooms is closed — turn the Room Dial to Map Room or Theatre', tone: 'warn' };
       }
-      if (nearDial()) return { text: `E — Turn the Room Dial (now set to ${dialLabel(state.dialMark)})`, tone: 'ok' };
-      return { text: 'Hinge Hall — walk out the Brass, Glass, or Rune Door to enter the town', tone: 'ok' };
+      if (nearBackDoor()) {
+        const bd = selectedBackDoor();
+        if (!bd) return { text: 'Back Doors — no tags yet. Capers earn back-door tags.', tone: 'warn' };
+        return { text: `E — Pick back door tag (${bd.tag}) · walk through to ${PALETTES[state.dialZone].title}`, tone: 'ok' };
+      }
+      if (nearDial()) {
+        return { text: `E — Turn the Room Dial (${dialLabel(state.dialMark)}) · R — ${lockPrompt()}`, tone: 'ok' };
+      }
+      return { text: 'Hinge Hall — walk out the Brass, Glass, or Rune Door, or use the Back Doors', tone: 'ok' };
     }
     if (nearRoomDoor()) return { text: 'Walk through the door to the Hinge Hall', tone: 'ok' };
     if (state.room === 'map' && nearMapTable()) return { text: tablePrompt(), tone: 'ok' };
@@ -1265,14 +1619,17 @@ function computePrompt(): Prompt | null {
     };
   }
   if (isNearShop()) return { text: `E — Enter ${SHOPS[state.zone].name} (safe spot)`, tone: 'ok' };
-  if (nearHingeFront()) return { text: 'E — Enter the staff door (The Hinge)', tone: 'ok' };
+  if (nearHingeFront()) {
+    return { text: 'E — Enter the staff door (The Hinge)', tone: 'ok', extra: hingeFrontLockHint() };
+  }
   return null;
 }
 
 function renderLabHud(): void {
   const pips = Array.from({ length: APPLAUSE_MAX }, (_, i) => `<i class="pip${i < state.applause ? ' on' : ''}"></i>`).join('');
   const jars = Array.from({ length: JAR_CAP }, (_, i) => `<i class="pip jar${i < state.jars ? ' on' : ''}"></i>`).join('');
-  const jobs = CAPER.jobs
+  const c = currentCaper();
+  const jobs = c.jobs
     .map(
       (j) =>
         `<span class="lab-job${state.caperJobs[j.zone] ? ' done' : ''}" style="--c:${j.color}" title="${j.place}">${
@@ -1289,19 +1646,34 @@ function renderLabHud(): void {
         : st === 'ready'
           ? 'ready · wake him'
           : 'idle';
+  const next = state.caper === 'done' ? nextCaper() : null;
   const stageText =
     state.caper === 'idle'
       ? 'not planned · Map Room'
       : state.caper === 'active'
-        ? `in progress · ${jobsDoneCount()} / ${CAPER.jobs.length} jobs`
-        : 'done · jars charged';
+        ? `in progress · ${jobsDoneCount()} / ${c.jobs.length} jobs`
+        : next
+          ? `done · next: ${next.title}`
+          : 'done · all capers complete';
+  const tonicText = state.tonicRecipe
+    ? ` · Marrow Tonic ${state.tonicBottles} bottles, ${state.tonicDoses} sold${state.tonicHummed ? ' · hum heard' : ''}`
+    : '';
+  const cd = lockCooldownLeft();
+  const lockText = state.lockSolved
+    ? 'open · deep passage'
+    : `sockets ${socketsFilled()} / 3 · keys ${keysTurned()} / 3${cd > 0 ? ` · cool ${formatMMSS(cd)}` : state.lockTimer > 0 ? ` · ${Math.ceil(state.lockTimer)} s` : ''}`;
+  const backText = state.backDoorTag ? ` · back door: ${state.backDoorTag} → ${PALETTES[state.dialZone].title}` : '';
   labHud.innerHTML =
     `<div class="lab-row"><span class="lab-k">Applause</span><span class="pips">${pips}</span><span class="lab-v">${
       state.applause > 0 ? applauseTitle(state.applause) : '—'
     }</span></div>` +
     `<div class="lab-row"><span class="lab-k">Storm jars</span><span class="pips">${jars}</span><span class="lab-v">${state.jars} / ${JAR_CAP}</span></div>` +
-    `<div class="lab-row"><span class="lab-k">Caper 1</span><span class="lab-jobs">${jobs}</span><span class="lab-v">${stageText}</span></div>` +
-    `<div class="lab-row"><span class="lab-k">Mother's vat</span><span class="lab-v">${vatText}</span></div>`;
+    `<div class="lab-row"><span class="lab-k">Suspicion</span><span class="lab-v">M ${state.suspicion.modern} · S ${state.suspicion.scifi} · F ${
+      state.suspicion.fantasy
+    } — ${suspicionTitle(Math.max(state.suspicion.modern, state.suspicion.scifi, state.suspicion.fantasy))}</span></div>` +
+    `<div class="lab-row"><span class="lab-k">Caper ${state.caperIndex + 1}</span><span class="lab-jobs">${jobs}</span><span class="lab-v">${stageText}</span></div>` +
+    `<div class="lab-row"><span class="lab-k">Mother's vat</span><span class="lab-v">${vatText}${tonicText}</span></div>` +
+    `<div class="lab-row"><span class="lab-k">Dial Lock</span><span class="lab-v">${lockText}${backText}</span></div>`;
   applauseHint.textContent = `${state.applause} / ${APPLAUSE_MAX}`;
 }
 
@@ -1335,6 +1707,7 @@ function tickHud(prompt: Prompt | null): void {
           (d) =>
             `<div class="gate-row open"><div><strong>${d.name}</strong> → ${PALETTES[d.zone].title}</div><div class="gate-state">${d.where} · walk out</div></div>`,
         ).join('') +
+        backDoorRowHtml() +
         `<div class="gate-row${isLabRoom(mark) ? ' open' : ''}"><div><strong>Inner door</strong> → ${
           isLabRoom(mark) ? ROOM_NAMES[mark] : 'Map Room / Theatre'
         }</div><div class="gate-state">${
@@ -1458,6 +1831,10 @@ function interact(): void {
       }
       if (nearDial()) {
         cycleDial();
+        return;
+      }
+      if (nearBackDoor()) {
+        cycleBackDoor();
         return;
       }
       addLog('Hinge Hall: walk out the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy). Set the Room Dial to Map Room or Theatre to open the inner door.');
@@ -1850,10 +2227,59 @@ function exchange(from: Zone, to: Zone): void {
   refreshHud();
 }
 
-function waitAtShop(): void {
+// Marrow Tonic (Caper 2): brew a batch of 3 for 30 local money, sell a bottle for 20 in any layer.
+function charityDay(pay: 'money' | 'tonic'): void {
+  const zone = state.zone;
+  if (state.suspicion[zone] <= 0) {
+    addLog(`No Suspicion to lower in ${PALETTES[zone].title}.`);
+    refreshHud();
+    return;
+  }
+  if (pay === 'money') {
+    if (state.currencies[zone] < CHARITY_COST) return;
+    state.currencies[zone] -= CHARITY_COST;
+  } else {
+    if (!state.tonicRecipe || state.tonicBottles < TONIC_BATCH) return;
+    state.tonicBottles -= TONIC_BATCH;
+  }
+  addSuspicion(
+    zone,
+    -1,
+    pay === 'money'
+      ? `charity day (${moneyLabel(zone, CHARITY_COST)})`
+      : `charity day (${TONIC_BATCH} Marrow Tonic bottles)`,
+  );
+  refreshHud();
+}
+
+function brewTonic(): void {
+  if (!state.tonicRecipe) return;
+  if (state.currencies[state.zone] < TONIC_BATCH_COST) return;
+  state.currencies[state.zone] -= TONIC_BATCH_COST;
+  state.tonicBottles += TONIC_BATCH;
+  addLog(`You bottle a Marrow Tonic batch: ${TONIC_BATCH} bottles for ${moneyLabel(state.zone, TONIC_BATCH_COST)}.`);
+  refreshHud();
+}
+
+function sellTonic(): void {
+  if (!state.tonicRecipe || state.tonicBottles <= 0) return;
+  state.tonicBottles -= 1;
+  state.currencies[state.zone] += TONIC_PRICE;
+  state.tonicDoses += 1;
+  addLog(`Sold 1 Marrow Tonic for ${moneyLabel(state.zone, TONIC_PRICE)} (bottle ${state.tonicDoses} sold or given).`);
+  if (state.tonicDoses >= TONIC_HUM_AT && !state.tonicHummed) {
+    state.tonicHummed = true;
+    addLog(
+      "The 10th bottle hums the Doctor's laugh. Auditor Halden Vex hears it through her Kestrel monitoring contract, which covers all three layers. (Caper 4 hook.)",
+    );
+  }
+  refreshHud();
+}
+
+function waitAtShop(kind: 'storm' | 'dusk'): void {
   if (!state.shopOpen) return;
   const before = state.elapsed;
-  state.elapsed = nextDawnOrDusk(state.elapsed);
+  state.elapsed = kind === 'storm' ? nextStormWindow(state.elapsed) : nextDusk(state.elapsed);
   const waited = state.elapsed - before;
   addLog(
     `You wait ${Math.round(waited)} game minutes. Time is now ${formatDayClock(state.elapsed)} (${
@@ -1872,7 +2298,12 @@ shopCard.addEventListener('click', (e) => {
   else if (action === 'buy') buyItem(target.dataset.id ?? '');
   else if (action === 'sell') sellItem(target.dataset.id ?? '');
   else if (action === 'exchange') exchange(target.dataset.from as Zone, target.dataset.to as Zone);
-  else if (action === 'wait') waitAtShop();
+  else if (action === 'tonic-brew') brewTonic();
+  else if (action === 'tonic-sell') sellTonic();
+  else if (action === 'charity-money') charityDay('money');
+  else if (action === 'charity-tonic') charityDay('tonic');
+  else if (action === 'wait-storm') waitAtShop('storm');
+  else if (action === 'wait-dusk') waitAtShop('dusk');
   else if (action === 'job-take') takeJob(target.dataset.id ?? '');
   else if (action === 'job-drop') dropJob();
   else if (action === 'recharge-key') rechargeKeyNow();
@@ -1913,6 +2344,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyF') openHandoff();
+  if (e.code === 'KeyR') lockAction();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -2022,6 +2454,7 @@ function stepGame(dt: number): void {
       if (state.room === 'hall') {
         const mark = state.dialMark;
         if (atInnerDoor() && isLabRoom(mark)) enterRoom(mark);
+        else if (atBackDoor() && selectedBackDoor()) travelBackDoor(selectedBackDoor()!.tag);
         else {
           const out = atHallDoor();
           if (out) exitThroughDoor(out.zone);
@@ -2053,6 +2486,7 @@ function stepGame(dt: number): void {
   // Clock: day is 72 real minutes at 1x. One real second = 1/60 game minute at 1x.
   state.elapsed += (dt * state.speed) / 60;
   syncDay();
+  tickDialLock(dt);
   if (state.handoffOpen && state.handoffGateId) {
     const hg = GATES.find((x) => x.id === state.handoffGateId);
     if (hg && !gateStatus(hg, state.elapsed).open) {
@@ -2104,14 +2538,20 @@ if (import.meta.env.DEV) {
       hall: toHall,
       plan: planCaper,
       job: (zone: Zone) => {
-        const j = CAPER.jobs.find((x) => x.zone === zone);
+        const j = currentCaper().jobs.find((x) => x.zone === zone);
         if (j) doCaperJob(j);
       },
       vat: useVat,
       mapTable: MAP_TABLE,
       vatStand: VAT_WORLD,
       roomStart: (room: LabRoom) => roomWorld(room, ROOM_START.x, ROOM_START.z),
-      jobSpots: CAPER.jobs.map((j) => ({ zone: j.zone, x: j.x, z: j.z })),
+      jobSpots: currentCaper().jobs.map((j) => ({ zone: j.zone, x: j.x, z: j.z })),
+      brewTonic,
+      sellTonic,
+      backDoor: { cycle: cycleBackDoor, travel: travelBackDoor, list: () => earnedBackDoors().map((b) => b.tag) },
+      lock: { load: loadSockets, turn: turnPhaseKey, action: lockAction, prompt: lockPrompt, sockets: () => socketsFilled(), keys: () => keysTurned() },
+      backDoorWorld: BACK_DOOR_WORLD,
+      backDoorInside: BACK_DOOR_INSIDE,
     },
     HINGE_STAND,
     canStand,
@@ -2133,7 +2573,7 @@ function renderFrame(dtRaw: number, timeSec: number): void {
     if (lastSkyKey !== 'hinge') applyHingeSky();
     hinge.update(timeSec, dtGame);
     if (state.room === 'map') {
-      mapRoom.update(timeSec, dtGame, state.elapsed, { stage: state.caper, jobs: state.caperJobs });
+      mapRoom.update(timeSec, dtGame, state.elapsed, mapRoomView());
     } else if (state.room === 'theatre') {
       const st = vatState();
       theatre.update(timeSec, dtGame, { busy: st === 'busy' || st === 'ready', ready: st === 'ready', born: state.colossus });
@@ -2145,7 +2585,11 @@ function renderFrame(dtRaw: number, timeSec: number): void {
     for (const g of GATES) gateActive[g.id] = gateReadiness(g).ready;
     for (const z of ZONE_ORDER) gateMarkers[z].update(timeSec, gateActive);
     for (const pv of pickupVisuals) if (!pv.taken) pv.update(timeSec);
-    for (const jm of jobMarkers) jm.marker.update(timeSec, state.caper === 'active' && !state.caperJobs[jm.job.zone]);
+    for (const jm of jobMarkers)
+      jm.marker.update(
+        timeSec,
+        state.caper === 'active' && jm.caperIndex === state.caperIndex && !state.caperJobs[jm.job.zone],
+      );
   }
   tickHud(computePrompt());
   if (uiDirty) {

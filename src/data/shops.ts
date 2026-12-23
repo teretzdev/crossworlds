@@ -127,6 +127,13 @@ export const SHOPS: Record<Zone, ShopDef> = {
 
 export const ZONE_ORDER: Zone[] = ['modern', 'scifi', 'fantasy'];
 
+// Marrow Tonic (Caper 2, The Family Recipe): a batch of 3 costs 30 local money, sells at 20 a bottle in any layer.
+// The 10th bottle sold or given, in any layer, hums the Doctor's laugh and Auditor Vex hears it.
+export const TONIC_BATCH = 3;
+export const TONIC_BATCH_COST = 30;
+export const TONIC_PRICE = 20;
+export const TONIC_HUM_AT = 10;
+
 export function moneyLabel(zone: Zone, amount: number): string {
   if (zone === 'modern') return `$${amount}`;
   return `${amount} ${SHOPS[zone].unit}`;
