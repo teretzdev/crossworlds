@@ -62,26 +62,32 @@
       "source": "github teretzdev/verdant-ai @ 461b14a, demo/",
       "licence": "project; reference only",
       "dest": "docs/reference/desert-tempest/demo/"
+    },
+    {
+      "name": "8 labelled desert maps (webp, 128 px per grid square, 2,019,760 bytes total): Akkoro Oasis - Labeled.webp (331,870), BATTLEDREAM - Inside - Labeled.webp (312,240), BATTLEDREAM - Outside (Labeled).webp (175,134), Festival - Labeled.webp (108,828), Grave of the Cavern Worm - Entrance - Labeled.webp (126,658), Grave of the Cavern Worm - Labeled.webp (302,272), Grave of the Cavern Worm - Subsurface - Labeled.webp (197,622), Sandwalkers of Perfect Breath - Labeled - With FG.webp (465,136)",
+      "source": "github teretzdev/convergence-arena @ e9db3f1 (private), VerdantAI/data/DesertTempest/source/maps/; same files in teretzdev/verdant-ai @ 461b14a",
+      "licence": "project; reference only",
+      "dest": "docs/reference/desert-tempest/data/source/maps/",
+      "note": "Pulled on Dec 23, 2026 with the connected GitHub app (decision row 18, 25 MB copy limit). Size and git blob SHA-1 of every file match the GitHub listing."
     }
   ],
   "assets": [],
-  "linked_only": [
-    {
-      "name": "8 labelled desert maps (webp, 128 px per grid square, 2,019,760 bytes total)",
-      "source": "github teretzdev/verdant-ai @ 461b14a (also teretzdev/convergence-arena @ e9db3f1, VerdantAI/), data/DesertTempest/source/maps/",
-      "reason": "Left on GitHub only (2 MB rule). The viewer page and rebuild tools need them in source/maps/.",
-      "files": [
-        "Akkoro Oasis - Labeled.webp (331,870)",
-        "BATTLEDREAM - Inside - Labeled.webp (312,240)",
-        "BATTLEDREAM - Outside (Labeled).webp (175,134)",
-        "Festival - Labeled.webp (108,828)",
-        "Grave of the Cavern Worm - Entrance - Labeled.webp (126,658)",
-        "Grave of the Cavern Worm - Labeled.webp (302,272)",
-        "Grave of the Cavern Worm - Subsurface - Labeled.webp (197,622)",
-        "Sandwalkers of Perfect Breath - Labeled - With FG.webp (465,136)"
-      ]
-    }
-  ],
+  "linked_only": [],
+  "large_files_added_dec_23": {
+    "added": "data/source/maps/ — all 8 labelled webp maps (2,019,760 bytes), from teretzdev/convergence-arena @ e9db3f1",
+    "blob_sha1": {
+      "Akkoro Oasis - Labeled.webp": "02a5a0c4ad8b00f285222d5ef7266719711d9d6c",
+      "BATTLEDREAM - Inside - Labeled.webp": "a70a47bff8d26bc8dec7c7e93a08eedc8747f557",
+      "BATTLEDREAM - Outside (Labeled).webp": "289140710bf7fb86eafcbb0df2fd5ebbbeccea6b",
+      "Festival - Labeled.webp": "b2ce2a116d8e0072b5aa3eecf6d09146c7e749fd",
+      "Grave of the Cavern Worm - Entrance - Labeled.webp": "c716e7302c7e5a22fcdb0014d9ad2376931b2fdb",
+      "Grave of the Cavern Worm - Labeled.webp": "425b3ebeaf200acefbb85f0bdb72d1d8ac7a5a72",
+      "Grave of the Cavern Worm - Subsurface - Labeled.webp": "5156c61f2677a8993e747e360010df50ac2f5ab2",
+      "Sandwalkers of Perfect Breath - Labeled - With FG.webp": "c99ac1c60ddf1e8e5d966e94d89f593af02850ee"
+    },
+    "still_remote": "none"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)",
   "not_copied": [
     "agent-signup/ (untracked, LOCAL ONLY; not in the repo archive)",
     "The Motorhog PDF (missing from the repo too; only the extracted text is in source/)"

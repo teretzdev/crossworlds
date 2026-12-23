@@ -9,18 +9,18 @@ Reference only. Not part of the Breachline build. Do not import these files into
 - Same files in `teretzdev/convergence-arena` (private) @ `master` commit `e9db3f1dd236344d86c7cce81f0b0551638d4b07`, folder `VerdantAI/` (tree `53673503c73f216facfbfc15265060cbf0e8daea` in both).
 - Intake: `planning/chats/desert-tempest/` (reply, full session log, manifest).
 
-## What is here (about 1.4 MB)
+## What is here (about 3.4 MB)
 
 - `data/raw/` — 72 WorldSmith entries (`01_…` to `72_…`, 3 waves) plus `_index.json`.
 - `data/` — `README.md`, `world.md`, `canon.md`, `run-sheet.md` (8 legs), `race-night.md` (Tempest Cup), `site-sheets.md` (6 site cards), `session-01.md`, `session-01-handouts.md`, `session-02.md`, `session-02-handouts.md`.
 - `data/desert-tempest.md` (readable guide) and `data/desert-tempest.json` (viewer data); `data/worldsmith-plan.json` and `.md` (the run sheet and generator fields).
 - `data/source/` — `motorhog-subsystem.md` (short rules index), the extracted text of the Motorhog PDF, `maps.json`, `Info.txt`.
+- `data/source/maps/` — the 8 labelled map images (webp, 2,019,760 bytes, 128 px per grid square). Pulled on Dec 23, 2026 from `teretzdev/convergence-arena` @ `e9db3f1` (folder `VerdantAI/data/DesertTempest/source/maps/`) with the connected GitHub app.
 - `data/tools/` — `analyze.cjs`, `compile.cjs`, `build-viewer-data.cjs`, `run-all.cjs`, `README.md` (Node, no dependencies).
 - `demo/` — viewer page `desert-tempest.html`, `.css`, `.js`.
 
 ## What is not here
 
-- `data/source/maps/` — the 8 labelled map images (webp, about 1.93 MB). They stay on GitHub (2 MB rule) and are listed in the manifest. Copy them from `teretzdev/verdant-ai` @ `461b14a` (or `teretzdev/convergence-arena` @ `e9db3f1`) into `data/source/maps/` before you run the viewer or `tools/run-all.cjs`.
 - The Motorhog PDF itself. It is missing from the repo too; only the extracted text is here.
 - `agent-signup/` (untracked, unrelated).
 
@@ -31,7 +31,7 @@ Reference only. Not part of the Breachline build. Do not import these files into
 
 ## How to run (for the original layout)
 
-From a `VerdantAI/`-style folder that holds `demo/`, `tools/`, and `data/DesertTempest/`:
+From a `VerdantAI/`-style folder that holds `demo/`, `tools/`, and `data/DesertTempest/`. The maps are now in `data/source/maps/`; put this copy's `demo/`, `data/source/`, `data/tools/` and `data/` files together in that layout to run it.
 
 ```bash
 node tools/serve.mjs 5173

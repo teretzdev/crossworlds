@@ -69,5 +69,6 @@ Add `?zone=modern`, `?zone=scifi`, or `?zone=fantasy` to the URL to start in tha
 ## Notes
 
 - The current build downloads no art. Textures and signs are drawn on canvas at load.
+- The game's licence is all rights reserved; see `LICENSE`. Third-party parts keep their own licences.
 - The licence check for outside assets (rule W6) is still open. Do not ship an asset whose licence is unknown.
 - The game name is still a working title.
