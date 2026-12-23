@@ -29,6 +29,8 @@ This folder holds the agreed design for a game with one town map and three layer
 | `18-merge-decisions.md` | Merge log for the WS/1 chats: what each chat adds, decision rows, clashes to watch, licence holds, open points. |
 | `18-session-summary.md` | WS chat session summary (Dec 22): lab steps 1–4: Day 1 at 30:00, Wait shortcuts, Caper 2, Marrow Tonic, Suspicion, back doors, Room Dial Lock. |
 | `19-chat-export.md` | Export of the WS chat: user messages, turn-by-turn decisions, game facts, key files. |
+| `20-scrapyard-circuit.md` | Scrapyard Circuit (reference): blockers, proposed answers, finish-planning checklist. |
+| `21-unified-game-and-engine-plan.md` | One game, two engines: Three.js now, Unity later; CIVIL-AI-SYSTEM, Emerald AI 2025, WorldSmith, Civitai, VerdantAI; merged shape and milestones. |
 | `chats/README.md` | Chat merge index (`WS - …` and `1 - …` chats), one folder per chat with reply, conversation, and manifest. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
 
