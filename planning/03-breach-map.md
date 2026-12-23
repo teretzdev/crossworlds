@@ -2,8 +2,8 @@
 
 One city, three layers. Same layout, same street names, new meaning.
 
-- **Modern:** Marrow Bay
-- **Sci-fi:** Marrow Grid
+- **Modern:** Grayhaven
+- **Sci-fi:** Neon Grid
 - **Fantasy:** Marrowhold
 
 ## Rough layout (not to scale)

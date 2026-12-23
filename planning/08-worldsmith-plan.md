@@ -13,7 +13,7 @@ From its generator list: Maps, Map Library, World, NPC, Shop, Magic Item, Monste
 |---|---|---|---|
 | City district layout | Maps | "One city, 3 layers: modern port city, sci-fi spire city, fantasy guild city. Same streets. 8 landmarks: old bridge, central tower, docks, vault, market, undercroft, glasshouse, lighthouse." | Keep the street shapes. Make 3 skins of one base map. |
 | The Vault (3 layers) | Maps / Map Library | "Bank vault turned data vault turned guild treasury. Same walls. Three doors." | One base, three skins. |
-| Zone look and lore | World | "Modern Marrow Bay, Sci-fi Marrow Grid, Fantasy Marrowhold. Same place, three layers. Breaches link them." | Cut 5e races and magic rules. Keep tone, names, and tensions. |
+| Zone look and lore | World | "Modern Grayhaven, Sci-fi Neon Grid, Fantasy Marrowhold. Same place, three layers. Breaches link them." | Cut 5e races and magic rules. Keep tone, names, and tensions. |
 | Keeper Mara Voss, CLERK-7, Old Brannoc | NPC | Short traits: "ex-engineer, dry, busy"; "polite machine, lists"; "slow alchemist, asks questions". | Write our own dialogue lines. |
 | Breacher shops | Shop | "Hardware store selling breach gear: stabilizers, gate finders, wards, anchors, key copies." One per zone. | Fit the stock table in `04-breacher-shops.md`. Do not keep 5e gold prices. |
 | Gear items | Magic Item | "Stabilizer: lets you cross a breach. Gate finder: shows next window. Ward: protects from one hazard. Anchor: opens crew gates in a set of three." | Keep name and look. Write our own function and price. |
@@ -26,7 +26,7 @@ From its generator list: Maps, Map Library, World, NPC, Shop, Magic Item, Monste
 ## Prompts to paste (first pass)
 
 **World note:**
-> One city with three layers. Modern: a grey port city called Marrow Bay. Sci-fi: the same city as a dark, neon, rain-soaked spire grid called the Marrow Grid. Fantasy: the same city as a green-gold guild town with a stone keep called Marrowhold. Every street and landmark has the same shape in all three. Magic in the fantasy layer works by runes and wards. Technology in the sci-fi layer runs on cold static. The three layers are linked by breaches, and big events echo between layers.
+> One city with three layers. Modern: a grey port city called Grayhaven. Sci-fi: the same city as a dark, neon, rain-soaked spire grid called the Neon Grid. Fantasy: the same city as a green-gold guild town with a stone keep called Marrowhold. Every street and landmark has the same shape in all three. Magic in the fantasy layer works by runes and wards. Technology in the sci-fi layer runs on cold static. The three layers are linked by breaches, and big events echo between layers.
 
 **Shop note:**
 > A breacher shop. It sells: stabilizers (cross a breach), gate finders (show the next window), zone wards (protect from one hazard), zone anchors (open a three-player gate), local consumables, and key copies for gates in other layers. Give it a name, a keeper, a look, and 8 stock items with short quirks. No gold prices.
@@ -49,7 +49,7 @@ From its generator list: Maps, Map Library, World, NPC, Shop, Magic Item, Monste
 
 ## First batch to generate
 
-1. Maps: Marrow Bay base map, then the Vault, Old Bridge, Market, Grand Central Tower.
+1. Maps: Grayhaven base map, then the Vault, Old Bridge, Market, Grand Central Tower.
 2. Shops: Rift & Co., The Gateworks, The Threshold, with keepers.
 3. Items: Phase Band, Stabilizer Suit, Ward Charm, Phase Watch, Breach Scanner, Riftglass, Filter Mask, Thermal Coat, Rune Ward, the 3 anchors, the 3 key items, the 3 resources.
 4. NPCs: the Broker, Mara Voss, CLERK-7, Old Brannoc, the modern clerk, the fantasy scribe.

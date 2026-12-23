@@ -37,10 +37,10 @@ Villain campaign: files 13–19 add a separate mode and the record of its build.
 ## Open questions
 
 1. What is the real game name? — **Decided Dec 23, 2026:** keep **Breachline** for now. Pick a real name later.
-2. Are the town names "Marrow Bay / Marrow Grid / Marrowhold" good, or change them? — **Open.** Suggestions wanted.
+2. Are the town names "Grayhaven / Neon Grid / Marrowhold" good, or change them? — **Decided Dec 23, 2026:** Grayhaven (Modern), Neon Grid (Sci-fi), Marrowhold (Fantasy). Renamed in the code, HUD and active docs (decision row 30).
 3. Party size: 3 players (one per zone) or 6 players (two teams of 3)? — **Decided Dec 23, 2026:** 6 players, two teams of 3.
 4. Do we build Modern + one breach to one zone first? — **Closed:** all three zone skins are built.
-5. Three currencies at 1:1, or one shared currency? — **Open.** The build keeps three currencies at 1:1 with a 10% exchange fee as a guess.
+5. Three currencies at 1:1, or one shared currency? — **Decided Dec 23, 2026:** keep three currencies at 1:1, with the 10% exchange fee at the breacher shops (decision row 31).
 6. Can items pass through a breach without a player crossing? (Rule R12 says yes, during a window.) — **Decided Dec 23, 2026:** yes. Hand-offs work at open timed gates.
 
 Also decided Dec 23, 2026:

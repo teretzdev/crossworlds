@@ -28,7 +28,7 @@ export const HALL_DOORS: HallDoor[] = [
   {
     zone: 'modern',
     name: 'Brass Door',
-    where: 'Marrow House Free Clinic, Marrow Bay',
+    where: 'Marrow House Free Clinic, Grayhaven',
     color: '#d6a446',
     lx: -DOOR_AXIS,
     lz: 0,
@@ -38,7 +38,7 @@ export const HALL_DOORS: HallDoor[] = [
   {
     zone: 'scifi',
     name: 'Glass Door',
-    where: 'Marrow Reclamation, Ward Nine, Marrow Grid',
+    where: 'Marrow Reclamation, Ward Nine, Neon Grid',
     color: '#62e6ff',
     lx: 0,
     lz: -DOOR_AXIS,
@@ -336,7 +336,7 @@ function buildHallDoor(door: HallDoor, glowTex: THREE.Texture, seed: number): { 
 
   // Name board above the door.
   const title = door.name.toUpperCase();
-  const sub = door.zone === 'modern' ? 'MARROW BAY · MODERN' : door.zone === 'scifi' ? 'MARROW GRID · SCI-FI' : 'MARROWHOLD · FANTASY';
+  const sub = door.zone === 'modern' ? 'GRAYHAVEN · MODERN' : door.zone === 'scifi' ? 'NEON GRID · SCI-FI' : 'MARROWHOLD · FANTASY';
   const labelTex = makeLabelTexture(
     [
       { text: title, size: 46, color: door.color },

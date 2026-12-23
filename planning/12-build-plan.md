@@ -18,8 +18,8 @@ This file records the build choices and the first 3D build. It follows `10-town-
 
 - **Town:** one 3D town from the base map: river, bay, Old Bridge (L1), 8 districts, landmark models (Vault, Tower, Glasshouse, Market, Docks, Harbor Light), roads, Lantern Ring, trees, and generated buildings.
 - **Three zone skins:**
-  - Modern — Marrow Bay: warm greys, stone, daylight, blue water, warm windows at night.
-  - Sci-fi — Marrow Grid: dark blue night, neon signs, rain, glowing roads, dark water, bright tower and lighthouse beams.
+  - Modern — Grayhaven: warm greys, stone, daylight, blue water, warm windows at night.
+  - Sci-fi — Neon Grid: dark blue night, neon signs, rain, glowing roads, dark water, bright tower and lighthouse beams.
   - Fantasy — Marrowhold: green-gold dusk, stone and timber, peaked roofs, torches and warm lantern lights.
 - **Player:** third-person character. Move with W A S D. Drag the mouse to turn the camera. Use the wheel to zoom. Buildings block movement.
 - **Clock:** 72-minute day, 36 light and 36 dark. Night shades the Modern and Fantasy maps. Test speeds 1x, 2x, 4x, and Pause.
@@ -168,7 +168,7 @@ Small first step of the Hinge from `planning/13-evil-lab.md` (H1, H2, H4, and th
 - **Start in the Hall.** The game now starts in the Hinge Hall as Doctor Lazarus Marrow. `?zone=modern`, `?zone=scifi` or `?zone=fantasy` still starts in that town (this keeps the R12 two-tab test working).
 - **Hinge Hall** (`src/scene/hinge.ts`): an octagon room in its own space at (0, −230), far from the town map. Black-and-white checker floor, worn red carpet runners with a center medallion, wainscot and brass rail, octagon walls and ceiling, oculus ring and light over the center, and dust motes. Three-Faced Bust on the south-west wall (three faces, one for each layer) on a base with the Three-Faced Seal (red drop in a white ring, cut with three notches). Applause board on the south-east wall (1 Chuckle up to 5 The Marrow Laugh). Lab bench with five glowing jars and the old ironworks furnace on the south wall. Sconces and two lamp posts.
 - **Room Dial (H4):** brass dial in the center with three colored marks. Press E near it to turn it: Modern, Sci-fi, Fantasy, then back to Modern. The pointer turns, the mark lights up, and the HUD purse highlight follows the dial.
-- **Three front doors (H2):** Brass Door (west) to Marrow House Free Clinic (Marrow Bay), Glass Door (north) to Marrow Reclamation · Ward Nine (Marrow Grid), Rune Door (east) to The Hospice of Saint Lazarus (Marrowhold). Each door has a label above it and its own glow. Walk into a doorway (or press E near it) to step out into that zone's town at the Hinge front. While you are in the Hall, the HUD gate panel lists the three doors.
+- **Three front doors (H2):** Brass Door (west) to Marrow House Free Clinic (Grayhaven), Glass Door (north) to Marrow Reclamation · Ward Nine (Neon Grid), Rune Door (east) to The Hospice of Saint Lazarus (Marrowhold). Each door has a label above it and its own glow. Walk into a doorway (or press E near it) to step out into that zone's town at the Hinge front. While you are in the Hall, the HUD gate panel lists the three doors.
 - **Hinge front in town:** one building on Foundry Row, world (18.5, −9.8), one block from the north bank. It has one footprint and three skins by zone (clinic, Ward Nine, hospice). The public door is on the front; the staff door is right of center with the Three-Faced Seal and a SUPPLY plate. Stand at the staff door in town and press E to go back into the Hall at that layer's door. A keepout stops random town buildings from overlapping it, and its box blocks walking.
 - **Scientist look** (`src/scene/player.ts`): wild white hair with tufts, brass goggles with lit lenses pushed up on the forehead, white lab coat over a dark tailcoat, dark red bow tie, brass buttons, dark green rubber gloves, dark trousers and brown shoes. He is used in all zones; only the ground ring color changes with the zone.
 - **Hall camera:** the Hall uses a shorter camera (pitch 0.34, distance 6.8) and keeps the camera inside the octagon walls and under the ceiling. This stops the furnace and walls from blocking the view of the player. The town camera is unchanged (pitch 0.5, distance 12.5).
@@ -178,12 +178,12 @@ Small first step of the Hinge from `planning/13-evil-lab.md` (H1, H2, H4, and th
 Checks in the local browser (Dec 21, 2026):
 
 - Clean reload starts in the Hall: banner THE HINGE, zone line `Hinge Hall · old Marrow Ironworks`, gate panel `Hinge doors` with the three doors, and no console errors.
-- Walked from the start around the Room Dial to the Glass Door with real key events: prompt `Walk through the Glass Door to …`, then the game switched to MARROW GRID with the player at the Hinge front and prompt `E — Enter the staff door (The Hinge)`.
-- Walked out the Brass Door (MARROW BAY), Rune Door (MARROWHOLD) and Glass Door (MARROW GRID). Pressed E at the staff door each time: the player came back into the Hall at that layer's door, with the Room Dial set to that layer.
+- Walked from the start around the Room Dial to the Glass Door with real key events: prompt `Walk through the Glass Door to …`, then the game switched to NEON GRID with the player at the Hinge front and prompt `E — Enter the staff door (The Hinge)`.
+- Walked out the Brass Door (GRAYHAVEN), Rune Door (MARROWHOLD) and Glass Door (NEON GRID). Pressed E at the staff door each time: the player came back into the Hall at that layer's door, with the Room Dial set to that layer.
 - Pressed E at the Room Dial three times: Modern, Sci-fi, Fantasy, with the prompt and the purse highlight following.
 - Pressed E near a door inside the Hall: steps out through that door.
 - Hazard damage is off in the Hall (`hazardExposure()` is null).
-- `?zone=scifi` starts in MARROW GRID town, the HUD gate list is back, and a BFS over `canStand` found a walkable path from SPAWN to the staff door (HINGE_STAND).
+- `?zone=scifi` starts in NEON GRID town, the HUD gate list is back, and a BFS over `canStand` found a walkable path from SPAWN to the staff door (HINGE_STAND).
 - `npm run build` passes (tsc + vite).
 
 Screenshot: `docs/screenshots/hinge-hall.png` (1280 x 720 PNG: Hall start view with Doctor Marrow, the Room Dial, the Glass Door, and the HUD door list).
@@ -255,13 +255,13 @@ Started the next base gap (build order step 4): local heat, patrol guards, chase
 
 Checks in the cloud browser with `__breachline` and `__breachline.tick` (Dec 23, 2026):
 
-- Start in the Hinge: heat row hidden. Exit to Marrow Bay: `0 / 5 · Calm`, two active guards (day).
-- Took the Modern key card with `interact`: heat 2, log line `Heat in MARROW BAY: 2 / 5 (Watched) — you took the zone key from its landmark.`
+- Start in the Hinge: heat row hidden. Exit to Grayhaven: `0 / 5 · Calm`, two active guards (day).
+- Took the Modern key card with `interact`: heat 2, log line `Heat in GRAYHAVEN: 2 / 5 (Watched) — you took the zone key from its landmark.`
 - Heat 3 at the shop doorstep: no chase. Step out: chase starts, guard alert on. Back at the doorstep: chase lingers; a Wait click logs `You cannot wait during a chase (R30).`; after 8 s the chase ends (`The law gives up and goes back to patrol.`); heat stays 3 inside the shop.
-- Catch: a guard reaches the player in 2 s at spawn and in 7 s in Marrow Grid (from 20 units). Money 150 → 120 (20% fine), heat 3 → 2, player placed at the shop door.
+- Catch: a guard reaches the player in 2 s at spawn and in 7 s in Neon Grid (from 20 units). Money 150 → 120 (20% fine), heat 3 → 2, player placed at the shop door.
 - Cooling at 4x: heat 2 stays after 2 minutes and drops to 1 after 4 minutes, with a log line.
-- No heat hooks (normal actions only): bought the Phase Band from the Rift & Co. panel, took the Modern key card (`interact`), waited to the 36:00 B01 window, crossed B01 to Marrow Grid (heat Sci-fi 1, log `you crossed B01 in its public window`), crossed B01 back to Marrow Bay (heat Modern 3 = Wanted, chase starts).
-- Warrant: heat 5 posts a 24:00 warrant and a chase. Cross to Marrow Grid: new chase there, heat 0 in that zone, line `CROSS-ZONE WARRANT · 24:00 left`. After the warrant ends, the Marrow Grid chase stops (`The law loses interest.`); the zone with local heat 5 keeps its own chase. A second offence at heat 5 posts a new warrant.
+- No heat hooks (normal actions only): bought the Phase Band from the Rift & Co. panel, took the Modern key card (`interact`), waited to the 36:00 B01 window, crossed B01 to Neon Grid (heat Sci-fi 1, log `you crossed B01 in its public window`), crossed B01 back to Grayhaven (heat Modern 3 = Wanted, chase starts).
+- Warrant: heat 5 posts a 24:00 warrant and a chase. Cross to Neon Grid: new chase there, heat 0 in that zone, line `CROSS-ZONE WARRANT · 24:00 left`. After the warrant ends, the Neon Grid chase stops (`The law loses interest.`); the zone with local heat 5 keeps its own chase. A second offence at heat 5 posts a new warrant.
 - Night: at 40:00 the phase is `DARK` and one guard is active.
 - `npm run build` passes (tsc + vite). Screenshot: `docs/screenshots/slice4-heat-guards.png` (City Police guard on patrol near Old Bridge, heat row in the HUD).
 - Not checked: real key presses for a full chase; the Sci-fi and Fantasy guard looks (only the Modern guard was seen); a guard stalling behind a building on purpose; frame rate with guards on screen.

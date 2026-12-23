@@ -62,8 +62,8 @@ const KEYED_SEEDS: Record<Zone, JobSeed> = {
 };
 
 const UNSTABLE_SEEDS: Record<Zone, JobSeed> = {
-  modern: { gateId: 'B09', title: 'Old line sample', desc: 'Cross B09 Undercroft old line into Marrow Bay. Hazard: glass dust on arrival.' },
-  scifi: { gateId: 'B07', title: 'Alley static run', desc: 'Cross B07 Market back alley into Marrow Grid. Hazard: cold static on arrival.' },
+  modern: { gateId: 'B09', title: 'Old line sample', desc: 'Cross B09 Undercroft old line into Grayhaven. Hazard: glass dust on arrival.' },
+  scifi: { gateId: 'B07', title: 'Alley static run', desc: 'Cross B07 Market back alley into Neon Grid. Hazard: cold static on arrival.' },
   fantasy: { gateId: 'B08', title: 'Glasshouse test', desc: 'Cross B08 The Glasshouse into Marrowhold. Hazard: rune heat on arrival.' },
 };
 

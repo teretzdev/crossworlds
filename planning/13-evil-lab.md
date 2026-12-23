@@ -42,7 +42,7 @@ WorldSmith batch 3 ran on Dec 20, 2026. Raw output is in `raw/output/05`–`14`.
 | **Inspector Ada Wren** | Modern city police. Sharp, honest, patient. | Builds the fraud and kidnapping case for Caper 6. |
 | **Auditor Halden Vex** | Kestrel compliance. Cold, exact, has a dead-man switch. | Runs the Kestrel tribunal in Caper 6. Notices the humming patients first. |
 | **Sister-Militant Ysolde** | Fantasy town watch. Zealous, brave, no sense of humour. | Hunts the Red Almoner. Brings the guild court case in Caper 6. |
-| **Director Sable** | Kestrel director of the Marrow Grid. | Her face and voice open Kestrel doors after Caper 4. |
+| **Director Sable** | Kestrel director of the Neon Grid. | Her face and voice open Kestrel doors after Caper 4. |
 
 ## 3. The Hinge
 
@@ -58,8 +58,8 @@ The same footprint, the same staff door, and the same staff are seen as three go
 
 | Layer | Front name | What the public sees | What the front really does |
 |---|---|---|---|
-| Modern — Marrow Bay | **Marrow House Free Clinic** | A free clinic and soup kitchen run by the kind, tired Dr. L. Marrow. Sign: "No one is turned away." | Collects imprints and DNA from the forgotten. Moves "patients" and stolen goods in ambulance crates. Sells Marrow Tonic. |
-| Sci-fi — Marrow Grid | **Marrow Reclamation, Ward Nine** | A licensed Kestrel contractor for tissue repair and cold-sleep reclamation. Clean, boring, fully insured. | Takes "failed bio-units" and "unclaimed residents" off Kestrel's hands. Grows clones. Sells a "signal cleanse" service. |
+| Modern — Grayhaven | **Marrow House Free Clinic** | A free clinic and soup kitchen run by the kind, tired Dr. L. Marrow. Sign: "No one is turned away." | Collects imprints and DNA from the forgotten. Moves "patients" and stolen goods in ambulance crates. Sells Marrow Tonic. |
+| Sci-fi — Neon Grid | **Marrow Reclamation, Ward Nine** | A licensed Kestrel contractor for tissue repair and cold-sleep reclamation. Clean, boring, fully insured. | Takes "failed bio-units" and "unclaimed residents" off Kestrel's hands. Grows clones. Sells a "signal cleanse" service. |
 | Fantasy — Marrowhold | **The Hospice of Saint Lazarus** | A charitable almshouse run by gentle Brother Lazarus and his silent white-hooded orderlies. | Takes in the plague-touched and "possessed." Stores relics and monsters. Moves goods in alms boxes. Sells St. Lazarus relics. |
 
 The **Three-Faced Seal** is the mark of all three fronts: a red drop inside a white ring, cut with three notches. In Modern it looks like a medical drop. In Sci-fi it looks like a three-node circuit. In Fantasy it looks like a tear of Saint Lazarus. The same seal is on ambulances, Kestrel forms, and alms boxes.

@@ -151,8 +151,8 @@ function drawCoverBoard(ctx: CanvasRenderingContext2D, w: number, h: number, sus
   ctx.fillStyle = '#c8bcd0';
   ctx.fillText('one charity, three layers, three bogeymen', w / 2, 92);
   const rows: Array<[string, string, string, string]> = [
-    ['MARROW BAY · MODERN', 'Marrow House Free Clinic', 'Bogeyman: the Foundry Ghoul', '#4fb3e8'],
-    ['MARROW GRID · SCI-FI', 'Marrow Reclamation, Ward Nine', 'Bogeyman: the Null Choir', '#3fe6ff'],
+    ['GRAYHAVEN · MODERN', 'Marrow House Free Clinic', 'Bogeyman: the Foundry Ghoul', '#4fb3e8'],
+    ['NEON GRID · SCI-FI', 'Marrow Reclamation, Ward Nine', 'Bogeyman: the Null Choir', '#3fe6ff'],
     ['MARROWHOLD · FANTASY', 'Hospice of Saint Lazarus', 'Bogeyman: the Red Almoner', '#f0c96a'],
   ];
   rows.forEach(([layer, front, bogey, color], i) => {

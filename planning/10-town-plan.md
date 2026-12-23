@@ -1,9 +1,9 @@
-# 10 — Town plan: Marrow Bay / Marrow Grid / Marrowhold
+# 10 — Town plan: Grayhaven / Neon Grid / Marrowhold
 
 The game takes place in **one town** seen in three layers. Same streets, same landmarks, same shape. New look, owners, and rules in each layer. This fits zone rule R1 (one map, three layers).
 
-- **Modern:** Marrow Bay
-- **Sci-fi:** Marrow Grid
+- **Modern:** Grayhaven
+- **Sci-fi:** Neon Grid
 - **Fantasy:** Marrowhold
 
 Other places show on the map now, marked **under construction**. They come later as small extra maps. See the last section.

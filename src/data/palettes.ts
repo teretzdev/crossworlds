@@ -70,7 +70,7 @@ export interface ZonePalette {
 export const PALETTES: Record<Zone, ZonePalette> = {
   modern: {
     id: 'modern',
-    title: 'MARROW BAY',
+    title: 'GRAYHAVEN',
     subtitle: 'Modern layer · base map',
     pageBg: '#fbf8f1',
     panelBg: '#f1ece2',
@@ -136,7 +136,7 @@ export const PALETTES: Record<Zone, ZonePalette> = {
   },
   scifi: {
     id: 'scifi',
-    title: 'MARROW GRID',
+    title: 'NEON GRID',
     subtitle: 'Sci-fi layer · neon, rain, dark blue',
     pageBg: '#050a16',
     panelBg: '#0a1528',
