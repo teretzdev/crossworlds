@@ -31,14 +31,14 @@ Build it in **Three.js** now. Move to **Unity** later.
 |---|---|---|---|
 | **Three.js** | Browser | Current game and prototypes | Now |
 | **Unity 6.3 or later** | Unity | Final engine | After the Three.js loops are proven |
-| **CIVIL-AI-SYSTEM** (Bard Tree, paid Unity asset, needs Unity 6.3) | Unity only | Town life: jobs, homes, needs (sleep, food, social), population regions, travel, animation controller. No combat. | Unity phase, for town NPCs |
-| **Emerald AI 2025** (Black Horizon, paid Unity asset, Unity 2020–6) | Unity only | Combat AI: patrol, chase, attack, strafe, cover, dodge, 100+ animations | Unity phase, for guards, enemies and mech rivals |
+| **CIVIL-AI-SYSTEM** (Bard Tree, paid Unity asset, needs Unity 6.3; **owned**) | Unity only | Town life: jobs, homes, needs (sleep, food, social), population regions, travel, animation controller. No combat. | Unity phase, for town NPCs |
+| **Emerald AI 2025** (Black Horizon, paid Unity asset, Unity 2020–6; **owned**) | Unity only | Combat AI: patrol, chase, attack, strafe, cover, dodge, 100+ animations | Unity phase, for guards, enemies and mech rivals |
 | **WorldSmith.io** | Web | Content generator: NPCs, quests, events, shops, calendars, traps, encounters | Now (batch 2) and later. Rewrite text; drop 5e numbers |
 | **Civitai 3D** | Web | AI models, 3D models with animate (GLB/FBX). Licence per model. | Optional: animated character models. Need a licence check and a decision on the "no downloaded art" rule |
 | **VerdantAI** | Browser JS | NPC brain (senses, behaviour, combat) with tests | Now, as the prototype behaviour model. Not used in Unity |
 
 Notes:
-- CIVIL-AI-SYSTEM and Emerald AI 2025 are Unity Asset Store extension assets (per seat, Unity EULA). They cannot run in the browser. Do not buy or set them up before the Unity move; test them together once, early in the Unity phase.
+- CIVIL-AI-SYSTEM and Emerald AI 2025 are Unity Asset Store extension assets (per seat, Unity EULA). They cannot run in the browser. The user already bought both (Dec 23, 2026). Test them together once, early in the Unity phase.
 - Do not try to use both for the same job: CIVIL runs town life, Emerald runs combat.
 - Nothing in the three tools blocks the Three.js work.
 
@@ -58,20 +58,21 @@ Start with about 10 NPCs on Grayhaven, then copy them to Neon Grid and Marrowhol
 
 - **One city, three layers** as now (Grayhaven, Neon Grid, Marrowhold) plus:
 - **Scrapyard side:** Junkyard, Garage and mech Arena sit in Grayhaven (or just outside it). The player salvages, builds a mech and fights in the arena. Raids are a mission type across the layers.
-- **Hinge lab and capers** stay as the villain mode.
+- **Hinge lab and capers:** the mad scientist (Doctor Marrow) works with the player's crew. He helps plan the interdimensional heists, especially at the town model in the Map Room.
 - **VerdantAI** gives NPC and enemy behaviour patterns.
 - **WorldSmith** feeds NPCs, routines, events, quests and shops.
 
 ## Milestones
 
-1. **Spine check:** move any rules left in view code into `src/game/`; add `saveVersion` to saves; a short data-shape note (types) for agents, buildings and regions.
+1. **Spine check — DONE** (Dec 23, 2026): rules moved to `src/game/` (inventory, shop, lock, capers, vat); versioned save module `src/game/save.ts`; data shapes for agents, buildings, regions and service points in `src/game/types.ts`. See `planning/22-data-shapes.md`.
 2. **WorldSmith batch 2:** generate NPCs, routines, events, rumours and side quests; convert to our data tables in our own words.
 3. **Town life prototype (Three.js):** 10 NPCs in Grayhaven with work, sleep and travel on the clock. One guard/police chase stays as is.
 4. **Scrapyard Phase A (Three.js):** parts, garage, one arena fight, junkyard run, loop closure (Steps 1–4 of `docs/reference/scrapyard-circuit`).
 5. **Unity migration spike:** one scene, import the same data, run the CIVIL demo town and one Emerald AI fight. Decide Unity version and assets after this test.
 
-## Open questions
+## Decisions (Dec 23, 2026)
 
-1. Confirm the merged shape above (Scrapyard side in Grayhaven; raids as a mission type; Hinge as villain mode).
-2. Do we allow licensed downloaded 3D models and animations (Civitai or CC0 packs) in Breachline, or keep all art generated in code? Coding rules say no downloaded art for now.
-3. Unity version and licence purchase timing for CIVIL-AI-SYSTEM and Emerald AI 2025 (after the migration spike).
+1. Merged shape: agreed. Change: the mad scientist helps the crew in the interdimensional heists, especially in planning.
+2. Downloaded 3D models and animations (Civitai or packs): **not used at this time.** Do not delete any model files that exist, and do not use them. All art stays generated in code.
+3. CIVIL-AI-SYSTEM and Emerald AI 2025: **already bought.** No purchase needed; test them in the Unity phase.
+4. Milestones 1–5: agreed.

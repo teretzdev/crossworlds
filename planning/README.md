@@ -31,6 +31,7 @@ This folder holds the agreed design for a game with one town map and three layer
 | `19-chat-export.md` | Export of the WS chat: user messages, turn-by-turn decisions, game facts, key files. |
 | `20-scrapyard-circuit.md` | Scrapyard Circuit (reference): blockers, proposed answers, finish-planning checklist. |
 | `21-unified-game-and-engine-plan.md` | One game, two engines: Three.js now, Unity later; CIVIL-AI-SYSTEM, Emerald AI 2025, WorldSmith, Civitai, VerdantAI; merged shape and milestones. |
+| `22-data-shapes.md` | Milestone 1: rules moved to `src/game/`, save format `saveVersion: 1`, town life data shapes. |
 | `chats/README.md` | Chat merge index (`WS - …` and `1 - …` chats), one folder per chat with reply, conversation, and manifest. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
 

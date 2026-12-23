@@ -27,7 +27,7 @@ import {
   isSmallItem,
   moneyLabel,
 } from './data/shops';
-import { KEY_HINTS, RANK_TITLES, getJobs, rankForJobs, type JobDef } from './data/jobs';
+import { KEY_HINTS, RANK_TITLES, getJobs, type JobDef } from './data/jobs';
 import { GATE_POS, HINGE_STAND, KEY_PICKUPS, LANDMARK_POS, SPAWN, canStand, groundHeight } from './data/world';
 import {
   CHANNEL_SECONDS,
@@ -107,6 +107,23 @@ import {
   heatTitle,
   patrolCount,
 } from './game/heat';
+import { addItem as addItemTo, hasItemKind, removeItem as removeItemFrom, type Stack } from './game/inventory';
+import { jobForDay, shopRankFor, zoneKeyGateFor } from './game/shop';
+import {
+  keysTurned as keysTurnedIn,
+  lockCooldownLeft as lockCooldownLeftIn,
+  socketsFilled as socketsFilledIn,
+  socketsLoaded as socketsLoadedIn,
+} from './game/lock';
+import {
+  caperAllDone as caperAllDoneFor,
+  currentCaper as currentCaperFor,
+  jobsDoneCount as jobsDoneCountFor,
+  nextCaper as nextCaperFor,
+  nextCaperBlockReason as nextCaperBlockReasonFor,
+} from './game/capers';
+import { vatState as vatStateFor, type VatState } from './game/vat';
+import { SAVE_VERSION, parseSave, saveToText } from './game/save';
 import { LawUnit, moveGuard } from './scene/guards';
 
 function el<T extends HTMLElement>(sel: string): T {
@@ -153,11 +170,6 @@ const partyCount = el<HTMLSpanElement>('#partyCount');
 const labHud = el<HTMLDivElement>('#labHud');
 const applauseHint = el<HTMLSpanElement>('#applauseHint');
 const loadingEl = document.querySelector<HTMLDivElement>('#loading');
-
-interface Stack {
-  id: string;
-  qty: number;
-}
 
 const state = {
   zone: 'modern' as Zone,
@@ -381,41 +393,30 @@ function addLog(msg: string): void {
   uiDirty = true;
 }
 
+// Thin wrappers: the rules live in ./game/inventory.ts.
 function playerHas(kind: string): boolean {
-  return state.bag.some((s) => ITEM_BY_ID[s.id]?.kind === kind && s.qty > 0);
+  return hasItemKind(state.bag, kind, ITEM_BY_ID);
 }
 
 function addItem(id: string): boolean {
-  const stack = state.bag.find((s) => s.id === id);
-  if (stack) {
-    stack.qty++;
-    return true;
-  }
-  if (state.bag.length >= 8) return false;
-  state.bag.push({ id, qty: 1 });
-  return true;
+  return addItemTo(state.bag, id);
 }
 
 function removeItem(id: string): void {
-  const i = state.bag.findIndex((s) => s.id === id);
-  if (i < 0) return;
-  state.bag[i].qty--;
-  if (state.bag[i].qty <= 0) state.bag.splice(i, 1);
+  removeItemFrom(state.bag, id);
 }
 
-// ----- Shop ranks and jobs -----
-const ZONE_KEY_GATE: Record<Zone, string> = { modern: 'B02', scifi: 'B05', fantasy: 'B06' };
-
+// ----- Shop ranks and jobs (rules in ./game/shop.ts) -----
 function shopRank(zone: Zone): 1 | 2 | 3 {
-  return rankForJobs(state.jobsDone[zone]);
+  return shopRankFor(state.jobsDone[zone]);
 }
 
 function zoneKeyGate(zone: Zone): GateDef | undefined {
-  return GATES.find((g) => g.id === ZONE_KEY_GATE[zone]);
+  return zoneKeyGateFor(zone);
 }
 
 function jobFor(zone: Zone, id: string): JobDef | undefined {
-  return getJobs(zone, state.day).find((j) => j.id === id);
+  return jobForDay(zone, id, state.day);
 }
 
 // ----- Party link for the two-tab hand-off test (R12) -----
@@ -1326,17 +1327,18 @@ function backDoorRowHtml(): string {
 
 const PHASE_KEY_NAMES: Record<Zone, string> = { modern: 'amber phase key', scifi: 'cyan phase key', fantasy: 'gold phase key' };
 
+// Dial Lock rule helpers live in ./game/lock.ts.
 function lockCooldownLeft(): number {
-  return Math.max(0, state.lockCooldownUntil - state.elapsed);
+  return lockCooldownLeftIn(state);
 }
 function socketsFilled(): number {
-  return LOCK_SOCKETS.filter((s) => state.lockSockets[s.zone]).length;
+  return socketsFilledIn(state);
 }
 function socketsLoaded(): boolean {
-  return socketsFilled() === LOCK_SOCKETS.length;
+  return socketsLoadedIn(state);
 }
 function keysTurned(): number {
-  return ZONE_ORDER.filter((z) => state.lockKeys[z]).length;
+  return keysTurnedIn(state);
 }
 function lockPrompt(): string {
   if (state.lockSolved) return 'Dial Lock open';
@@ -1454,28 +1456,21 @@ function tickDialLock(dt: number): void {
 }
 
 // ----- Capers: The Borrowed Thunder and The Family Recipe (planning/14-capers.md) -----
+// Rule helpers live in ./game/capers.ts.
 function currentCaper(): (typeof CAPERS)[number] {
-  return CAPERS[state.caperIndex] ?? CAPERS[0];
+  return currentCaperFor(state);
 }
 function nextCaper(): (typeof CAPERS)[number] | null {
-  return CAPERS[state.caperIndex + 1] ?? null;
+  return nextCaperFor(state);
 }
 function jobsDoneCount(): number {
-  return currentCaper().jobs.filter((j) => state.caperJobs[j.zone]).length;
+  return jobsDoneCountFor(state);
 }
 function caperAllDone(): boolean {
-  return currentCaper().jobs.every((j) => state.caperJobs[j.zone]);
+  return caperAllDoneFor(state);
 }
-// What the next caper still needs before it can start (Caper 2: jammer parts and a filled Night Jar).
 function nextCaperBlockReason(): string | null {
-  const next = nextCaper();
-  if (!next) return null;
-  if (next.id === 'family-recipe') {
-    if (!state.voucher) return 'needs the Kestrel static voucher from Caper 1 (jammer part)';
-    if (!state.bag.some((s) => s.id === 'copper-wire' && s.qty > 0)) return 'needs copper wire (Modern shop, $10) for the jammer';
-    if (state.jars < 1) return 'needs 1 storm charge in a jar to fill the Night Jar';
-  }
-  return null;
+  return nextCaperBlockReasonFor(state);
 }
 
 const MAP_TABLE = { x: MAP_ORIGIN.x, z: MAP_ORIGIN.z };
@@ -1623,12 +1618,9 @@ function doCaperJob(job: CaperJobDef): void {
   refreshHud();
 }
 
-// Mother's vat: two storm charges and 12 game minutes wake the Stitched Colossus.
-type VatState = 'idle' | 'busy' | 'ready' | 'born';
+// Mother's vat: two storm charges and 12 game minutes wake the Stitched Colossus. Rule in ./game/vat.ts.
 function vatState(): VatState {
-  if (state.colossus) return 'born';
-  if (state.vatReadyAt === null) return 'idle';
-  return state.vatReadyAt > state.elapsed ? 'busy' : 'ready';
+  return vatStateFor(state);
 }
 
 function useVat(): void {
@@ -2303,8 +2295,8 @@ function completeJobsForGate(gateId: string): void {
     state.activeJob[z] = null;
     if (!state.completedJobIds.includes(id)) state.completedJobIds.push(id);
     state.jobsDone[z]++;
-    const before = rankForJobs(state.jobsDone[z] - 1);
-    const after = rankForJobs(state.jobsDone[z]);
+    const before = shopRankFor(state.jobsDone[z] - 1);
+    const after = shopRankFor(state.jobsDone[z]);
     state.currencies[z] += job.reward;
     addLog(
       `Job done for ${SHOPS[z].name}: ${job.title}. Paid ${moneyLabel(z, job.reward)}. (${state.jobsDone[z]} job${
@@ -2750,6 +2742,11 @@ if (import.meta.env.DEV) {
   (window as unknown as { __breachline: unknown }).__breachline = {
     state,
     player,
+    save: {
+      version: SAVE_VERSION,
+      text: () => saveToText(state),
+      parse: (raw: string) => parseSave(raw),
+    },
     applyZone,
     refreshHud,
     openShop,
