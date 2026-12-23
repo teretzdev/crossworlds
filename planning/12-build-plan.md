@@ -237,6 +237,34 @@ Merged by hand from the thread `1 — slice 1 build, playtest, 1st/3rd person vi
 - **Controls hint:** the HUD footer adds `V 1st/3rd view`.
 - **Check:** `npm run build` passes. The page was not opened in a browser for this merge; the first-person view is not visually verified. The optional text fix ("Rift & Co..") does not apply: that string is not in this working tree.
 
+## Heat and guards (R8) — first slice (Dec 23, 2026)
+
+Started the next base gap (build order step 4): local heat, patrol guards, chases and the cross-zone warrant. Rules: R8, R9, R22, R29, R30 in `planning/02-zone-rules.md`; "Town life rules" in `planning/10-town-plan.md`.
+
+- **Heat per zone (R8):** the rules live in `src/game/heat.ts`; `state.heat` keeps a 0–5 level for each zone. Titles: 0 Calm, 1 Noticed, 2 Watched, 3 Wanted, 4 Hunted, 5 Crackdown. The HUD header shows the current zone's heat as a bar and text. The row is hidden in the Hinge.
+- **What raises heat (guess):** taking a zone key from its landmark (theft) adds 2; crossing an unstable gate in the open adds 1 in the arrival zone.
+- **Cooling:** 1 heat level cools per 4 minutes of play (1x) when you are in the town, not chased and not in a safe spot. Other zones cool while you are elsewhere. Heat pauses inside a breacher shop (R22).
+- **Cross-zone warrant (R8):** at heat 5 the law posts a warrant for 8 game hours = 24 minutes of play at 1x (`WARRANT_MINUTES = 24`). A red HUD line shows the time left (`CROSS-ZONE WARRANT · mm:ss left`). During a warrant guards chase you in all three zones. Another offence at heat 5 after the warrant ends posts a new warrant.
+- **Guards (R8, R9, R29):** `src/scene/guards.ts` builds one law look per layer: City Police (Modern, navy coat and cap), Grid Security (Sci-fi, hovering bot with a visor), Town Watch (Fantasy, helm and spear). Two patrol routes near Old Bridge, the start and Rift & Co. Two guards by day, one at night (R29). Guards are added to the scene at start and shown only in the town of the current layer.
+- **Chase:** starts in the town at heat 3 (Wanted) or while a warrant is active, when you are not in a safe spot and not downed. The nearest active guard walks toward you (guard speed 5.2, player 7) with a red cone alert marker and a red ground ring. Within 1.8 units you are caught: fine 20% of that zone's money (guess), heat −1, and you are put at the shop door.
+- **Safe shop (R22):** the breacher shop and its doorstep (3.0 units) are safe. A chase there waits for 8 seconds and then gives up. You cannot Wait while a chase is on (R30); Wait stays blocked during that wait.
+- **Chase ends:** caught; safe shop gives up; crossing to another zone ends the chase there (heat stays local, a warrant starts a new chase on arrival); entering the Hinge; or the warrant runs out while local heat is under Wanted.
+- **Build guesses:** heat amounts (2 for a key theft, 1 for an unstable crossing), 4-minute cooling, guard speeds, 1.8 catch radius, 20% fine, 8-second linger, 3.0 safe radius.
+- **Not built yet:** guards in "The Quiet Ledger" and the Vault alarm; guards in the lab (Suspicion is the lab's own track); cars, bots and patrols on roads; path-finding (guards slide around walls with a few test angles and can stall behind a large block); arrests or jail; hiding and line of sight; Echo alarm (R4); caper jobs adding heat.
+- **Dev hook:** `__breachline.heat` (`get`, `add`, `set`, `clear`, `endChase`, `guards`, `constants`). The hook also shows where each guard is.
+
+Checks in the cloud browser with `__breachline` and `__breachline.tick` (Dec 23, 2026):
+
+- Start in the Hinge: heat row hidden. Exit to Marrow Bay: `0 / 5 · Calm`, two active guards (day).
+- Took the Modern key card with `interact`: heat 2, log line `Heat in MARROW BAY: 2 / 5 (Watched) — you took the zone key from its landmark.`
+- Heat 3 at the shop doorstep: no chase. Step out: chase starts, guard alert on. Back at the doorstep: chase lingers; a Wait click logs `You cannot wait during a chase (R30).`; after 8 s the chase ends (`The law gives up and goes back to patrol.`); heat stays 3 inside the shop.
+- Catch: a guard reaches the player in 2 s at spawn and in 7 s in Marrow Grid (from 20 units). Money 150 → 120 (20% fine), heat 3 → 2, player placed at the shop door.
+- Cooling at 4x: heat 2 stays after 2 minutes and drops to 1 after 4 minutes, with a log line.
+- Warrant: heat 5 posts a 24:00 warrant and a chase. Cross to Marrow Grid: new chase there, heat 0 in that zone, line `CROSS-ZONE WARRANT · 24:00 left`. After the warrant ends, the Marrow Grid chase stops (`The law loses interest.`); the zone with local heat 5 keeps its own chase. A second offence at heat 5 posts a new warrant.
+- Night: at 40:00 the phase is `DARK` and one guard is active.
+- `npm run build` passes (tsc + vite). Screenshot: `docs/screenshots/slice4-heat-guards.png` (City Police guard on patrol near Old Bridge, heat row in the HUD).
+- Not checked: real key presses for a full chase; the Sci-fi and Fantasy guard looks (only the Modern guard was seen); a guard stalling behind a building on purpose; frame rate with guards on screen.
+
 ## Build order after this
 
 1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).
@@ -245,7 +273,7 @@ Merged by hand from the thread `1 — slice 1 build, playtest, 1st/3rd person vi
 3b. ~~Hinge start: Hall, three front doors, scientist look, Hinge front in town.~~ Done (see the Hinge Hall start section above).
 3c. ~~Hinge lab: Map Room, Theatre, Room Dial room marks, inner door, Caper 1 The Borrowed Thunder, storm jars, Applause, Mother's vat and the Stitched Colossus.~~ Done (see the Hinge lab section above).
 3d. ~~Hinge lab steps 1–4: pacing fixes, Caper 2 The Family Recipe, Marrow Tonic, Suspicion, back doors, Room Dial Lock.~~ Done (see the section above).
-4. Heat and guards.
+4. ~~Heat and guards.~~ Started (first slice, see the heat and guards section above): local heat per zone, patrol guards, chases, cross-zone warrant, safe-shop pause. Open: Quiet Ledger and Vault alarm guards, path-finding, hiding, jail, Echo alarm, caper jobs adding heat.
 5. "The Quiet Ledger" mission steps.
 6. WorldSmith batch 2 and licence check (W6).
 7. Remaining Marrow Saint steps 5–9: other monsters, Capers 3–6, real network, audio, minimap, labels, mobile.

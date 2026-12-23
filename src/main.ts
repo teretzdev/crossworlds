@@ -85,6 +85,27 @@ import {
 import { buildJobMarker, buildMapRoom, buildTheatre, type JobMarker, type MapRoomView } from './scene/lab';
 import { renderShop, type ShopJobVM, type ShopViewModel } from './ui/shop';
 import { renderHandoff, type HandoffViewModel } from './ui/handoff';
+import {
+  GUARD_CATCH_RADIUS,
+  GUARD_LINGER_SECONDS,
+  GUARD_PATROL_SPEED,
+  GUARD_SPEED,
+  HEAT_CHASE_AT,
+  HEAT_COOL_MINUTES,
+  HEAT_FINE_RATE,
+  HEAT_MAX,
+  HEAT_STEAL_KEY,
+  HEAT_UNSTABLE_CROSS,
+  HEAT_WARRANT_AT,
+  LAW_NAMES,
+  SHOP_SAFE_RADIUS,
+  WARRANT_GAME_HOURS,
+  WARRANT_MINUTES,
+  clampHeat,
+  heatTitle,
+  patrolCount,
+} from './game/heat';
+import { LawUnit, moveGuard } from './scene/guards';
 
 function el<T extends HTMLElement>(sel: string): T {
   const node = document.querySelector<T>(sel);
@@ -104,6 +125,10 @@ const healthFill = el<HTMLElement>('#healthFill');
 const healthNum = el<HTMLSpanElement>('#healthNum');
 const downedBanner = el<HTMLDivElement>('#downedBanner');
 const downedSub = el<HTMLDivElement>('#downedSub');
+const heatRow = el<HTMLDivElement>('#heatRow');
+const heatFill = el<HTMLElement>('#heatFill');
+const heatNum = el<HTMLSpanElement>('#heatNum');
+const warrantLine = el<HTMLDivElement>('#warrantLine');
 const pauseBtn = el<HTMLButtonElement>('#pauseBtn');
 const viewBtn = el<HTMLButtonElement>('#viewBtn');
 const moneyEl = el<HTMLDivElement>('#money');
@@ -149,6 +174,11 @@ const state = {
   health: MAX_HEALTH,
   downed: null as { left: number } | null,
   hazardHit: null as string | null, // unstable gate id whose hazard is hurting the player now
+  // Rule R8 — heat per zone, cross-zone warrant, and the active chase.
+  heat: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
+  heatCool: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
+  warrantUntil: 0, // game minute when the cross-zone warrant ends
+  chase: null as { zone: Zone; guard: number; linger: number } | null,
   keyReadyAt: {} as Record<string, number>, // key item id -> game minute when it is charged again
   day: 1,
   jobsDone: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
@@ -290,6 +320,26 @@ const pickupVisuals: KeyPickupVisual[] = KEY_PICKUPS.map((p) => {
 });
 
 const player = new PlayerRig(scene, SPAWN.x, SPAWN.z);
+
+// Rule R8: two patrol routes in the town shape (same in all three layers, R1). Two guards by day, one by night (R29).
+const PATROL_ROUTES: Array<Array<{ x: number; z: number }>> = [
+  [
+    { x: GATE_POS.B01.x + 1.2, z: GATE_POS.B01.z + 1.2 },
+    { x: SPAWN.x + 1.2, z: SPAWN.z + 1.2 },
+    { x: LANDMARK_POS.shop.x - 1.8, z: LANDMARK_POS.shop.z + 2.4 },
+  ],
+  [
+    { x: LANDMARK_POS.shop.x + 1.8, z: LANDMARK_POS.shop.z + 2.4 },
+    { x: SPAWN.x - 1.2, z: SPAWN.z + 1.2 },
+    { x: GATE_POS.B01.x - 1.2, z: GATE_POS.B01.z + 1.2 },
+  ],
+];
+const guardSets: Record<Zone, LawUnit[]> = {
+  modern: PATROL_ROUTES.map((r) => new LawUnit('modern', r[0].x, r[0].z)),
+  scifi: PATROL_ROUTES.map((r) => new LawUnit('scifi', r[0].x, r[0].z)),
+  fantasy: PATROL_ROUTES.map((r) => new LawUnit('fantasy', r[0].x, r[0].z)),
+};
+for (const z of ZONE_ORDER) for (const u of guardSets[z]) scene.add(u.group);
 const hinge = buildHingeHall();
 scene.add(hinge.group);
 
@@ -639,6 +689,161 @@ function wakeAtShop(): void {
     `You wake at ${SHOPS[zone].name} in ${PALETTES[zone].title}. Lost ${moneyLabel(zone, loss)} (10%) and kept your bag (R20).`,
   );
   refreshHud();
+}
+
+// ----- Rule R8: local heat, chases, guards, and the cross-zone warrant -----
+function warrantActive(): boolean {
+  return state.warrantUntil > 0 && state.elapsed < state.warrantUntil;
+}
+
+// R22: a breacher shop and its doorstep are a safe spot. Guards will not enter.
+function inSafeSpot(): boolean {
+  if (state.shopOpen) return true;
+  return !state.inHinge && Math.hypot(player.x - LANDMARK_POS.shop.x, player.z - LANDMARK_POS.shop.z) <= SHOP_SAFE_RADIUS;
+}
+
+function hideGuards(): void {
+  for (const z of ZONE_ORDER) for (const u of guardSets[z]) u.setActive(false);
+}
+
+function endChase(reason: string): void {
+  if (!state.chase) return;
+  state.chase = null;
+  for (const z of ZONE_ORDER) for (const u of guardSets[z]) u.setAlert(false);
+  if (reason) addLog(reason);
+}
+
+// R8: heat is local to the zone. At 5 (Crackdown) the law posts a cross-zone warrant for 8 game hours.
+function addHeat(zone: Zone, delta: number, reason: string): void {
+  const before = state.heat[zone];
+  const after = clampHeat(before + delta);
+  if (after !== before) {
+    state.heat[zone] = after;
+    state.heatCool[zone] = 0;
+    addLog(`Heat in ${PALETTES[zone].title}: ${after} / ${HEAT_MAX} (${heatTitle(after)}) — ${reason}.`);
+    if (after >= HEAT_CHASE_AT && before < HEAT_CHASE_AT) {
+      addLog(`${LAW_NAMES[zone]} take notice. At ${HEAT_CHASE_AT} / ${HEAT_MAX} they start a chase (R8).`);
+    }
+  }
+  // Another offence at heat 5 posts a new warrant once the old one has run out.
+  if (after >= HEAT_WARRANT_AT && !warrantActive()) {
+    state.warrantUntil = state.elapsed + WARRANT_MINUTES;
+    addLog(`Cross-zone warrant posted: the law hunts you in all three zones for ${WARRANT_GAME_HOURS} game hours (R8).`);
+  }
+  if (after !== before) refreshHud();
+}
+
+// R8: heat cools over time. It pauses inside a safe shop (R22) and while a chase is on.
+function tickHeat(dtMinutes: number): void {
+  for (const z of ZONE_ORDER) {
+    if (state.heat[z] <= 0) continue;
+    if (z === state.zone) {
+      if (state.inHinge || inSafeSpot() || state.downed) continue;
+      if (state.chase && state.chase.zone === z) continue;
+    }
+    state.heatCool[z] += dtMinutes;
+    if (state.heatCool[z] < HEAT_COOL_MINUTES) continue;
+    const steps = Math.floor(state.heatCool[z] / HEAT_COOL_MINUTES);
+    state.heatCool[z] -= steps * HEAT_COOL_MINUTES;
+    const before = state.heat[z];
+    state.heat[z] = clampHeat(before - steps);
+    if (state.heat[z] !== before) {
+      addLog(`Heat cools in ${PALETTES[z].title}: ${state.heat[z]} / ${HEAT_MAX} (${heatTitle(state.heat[z])}).`);
+    }
+  }
+  if (state.warrantUntil > 0 && state.elapsed >= state.warrantUntil) {
+    state.warrantUntil = 0;
+    addLog('The cross-zone warrant has expired (8 game hours, R8).');
+  }
+}
+
+// Caught: fine (20% of the zone's money, guess), heat −1, and you are put at the shop door (R22).
+function caughtByLaw(zone: Zone): void {
+  const fine = Math.floor(state.currencies[zone] * HEAT_FINE_RATE);
+  state.currencies[zone] -= fine;
+  state.heat[zone] = clampHeat(state.heat[zone] - 1);
+  state.heatCool[zone] = 0;
+  state.channel = null;
+  if (state.handoffOpen) closeHandoff();
+  player.placeAt(LANDMARK_POS.shop.x, LANDMARK_POS.shop.z + 2.2);
+  addLog(
+    `Caught by the ${LAW_NAMES[zone]}. Fine ${moneyLabel(zone, fine)} (${Math.round(HEAT_FINE_RATE * 100)}%) and heat −1. You are at ${SHOPS[zone].name} (R8, R22).`,
+  );
+  endChase('');
+  refreshHud();
+}
+
+// One unit per patrol slot: 2 by day, 1 at night (R29). A chase starts at heat 3 (Wanted) or during a warrant.
+// A safe shop pauses the chase (R22): the guard gives up after GUARD_LINGER_SECONDS. Crossing zones ends the chase (R8).
+function updateGuards(dt: number): void {
+  if (state.inHinge) return;
+  const zone = state.zone;
+  const active = patrolCount(isDark(state.elapsed));
+  const units = guardSets[zone];
+  const warrant = warrantActive();
+  if (state.chase && state.chase.zone !== zone) {
+    const left = state.chase.zone;
+    endChase(`You left ${PALETTES[left].title}. The chase ends (R8).`);
+  }
+  // The warrant has run out and local heat is under Wanted: the chase stops.
+  if (state.chase && state.chase.zone === zone && !warrant && state.heat[zone] < HEAT_CHASE_AT) {
+    endChase('The law loses interest. The chase ends (R8).');
+  }
+  if (!state.chase && !inSafeSpot() && !state.downed && (warrant || state.heat[zone] >= HEAT_CHASE_AT)) {
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < active; i++) {
+      const d = Math.hypot(units[i].x - player.x, units[i].z - player.z);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best >= 0) {
+      state.chase = { zone, guard: best, linger: 0 };
+      addLog(
+        `A chase starts in ${PALETTES[zone].title}: the ${LAW_NAMES[zone]} want you (${
+          warrant ? 'cross-zone warrant' : `heat ${state.heat[zone]} / ${HEAT_MAX}`
+        }). Reach ${SHOPS[zone].name} or leave the zone (R8, R22).`,
+      );
+    }
+  }
+  if (state.chase && inSafeSpot()) {
+    state.chase.linger += dt;
+    if (state.chase.linger >= GUARD_LINGER_SECONDS) {
+      endChase('The law gives up and goes back to patrol.');
+    }
+  }
+  const chaseHere = state.chase !== null && state.chase.zone === zone;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (i >= active) {
+      u.setActive(false);
+      continue;
+    }
+    u.setActive(true);
+    if (chaseHere && state.chase!.guard === i) {
+      u.setAlert(true);
+      if (inSafeSpot() || state.downed) {
+        u.rest(dt);
+        u.turnTo(player.x, player.z, dt);
+        u.syncMesh();
+        continue;
+      }
+      const dist = Math.hypot(player.x - u.x, player.z - u.z);
+      if (dist <= GUARD_CATCH_RADIUS) {
+        caughtByLaw(zone);
+        return;
+      }
+      moveGuard(u, player.x, player.z, GUARD_SPEED, dt);
+    } else {
+      u.setAlert(false);
+      const route = PATROL_ROUTES[i];
+      if (Math.hypot(route[u.wp].x - u.x, route[u.wp].z - u.z) < 1.1) u.wp = (u.wp + 1) % route.length;
+      const next = route[u.wp];
+      moveGuard(u, next.x, next.z, GUARD_PATROL_SPEED, dt);
+    }
+  }
 }
 
 function gateReadiness(g: GateDef): GateReadiness {
@@ -1035,6 +1240,8 @@ function enterHinge(fromZone?: Zone): void {
   state.hazardHit = null;
   state.downed = null;
   player.setDowned(false);
+  endChase('You step off the street. The chase ends (R8).');
+  hideGuards();
   const zone = fromZone ?? state.zone;
   state.zone = zone;
   state.inHinge = true;
@@ -1689,6 +1896,14 @@ function tickHud(prompt: Prompt | null): void {
   healthFill.style.width = `${Math.max(0, Math.min(100, (state.health / MAX_HEALTH) * 100))}%`;
   healthRow.classList.toggle('low', state.health <= 30 && !state.downed);
   healthRow.classList.toggle('down', !!state.downed);
+  const heatNow = state.heat[state.zone];
+  const warrantLeft = state.warrantUntil > 0 ? Math.max(0, state.warrantUntil - state.elapsed) : 0;
+  heatNum.textContent = `${heatNow} / ${HEAT_MAX} · ${heatTitle(heatNow)}`;
+  heatFill.style.width = `${(heatNow / HEAT_MAX) * 100}%`;
+  heatRow.classList.toggle('chase', heatNow >= HEAT_CHASE_AT || warrantLeft > 0);
+  heatRow.classList.toggle('hidden', state.inHinge);
+  warrantLine.classList.toggle('hidden', warrantLeft <= 0);
+  if (warrantLeft > 0) warrantLine.textContent = `CROSS-ZONE WARRANT · ${formatMMSS(warrantLeft)} left`;
   if (state.downed) {
     downedBanner.classList.remove('hidden');
     downedSub.textContent = `No teammate nearby. You wake at the shop in ${Math.max(0, state.downed.left).toFixed(1)} s.`;
@@ -1812,6 +2027,7 @@ function completeCrossing(): void {
   const p = GATE_POS[g.id];
   player.placeAt(p.x, p.z);
   addLog(`You cross ${g.id} ${g.name}: ${PALETTES[from].title} → ${PALETTES[other].title}.`);
+  if (g.kind === 'unstable') addHeat(other, HEAT_UNSTABLE_CROSS, `you crossed ${g.id} in the open`);
   completeJobsForGate(g.id);
   applyZone(other);
 }
@@ -1871,6 +2087,7 @@ function interact(): void {
       pk.taken = true;
       pk.group.visible = false;
       addLog(`Took the ${pk.pickup.name} from the ${pk.pickup.source} (opens ${pk.pickup.id === 'keycard' ? 'B02' : pk.pickup.id === 'cipher' ? 'B05' : 'B06'}).`);
+      addHeat(state.zone, HEAT_STEAL_KEY, 'you took the zone key from its landmark');
     }
     refreshHud();
     return;
@@ -2279,6 +2496,11 @@ function sellTonic(): void {
 
 function waitAtShop(kind: 'storm' | 'dusk'): void {
   if (!state.shopOpen) return;
+  if (state.chase) {
+    addLog('You cannot wait during a chase (R30).');
+    refreshHud();
+    return;
+  }
   const before = state.elapsed;
   state.elapsed = kind === 'storm' ? nextStormWindow(state.elapsed) : nextDusk(state.elapsed);
   const waited = state.elapsed - before;
@@ -2501,6 +2723,8 @@ function stepGame(dt: number): void {
   state.elapsed += (dt * state.speed) / 60;
   syncDay();
   tickDialLock(dt);
+  tickHeat((dt * state.speed) / 60);
+  updateGuards(dt);
   if (state.handoffOpen && state.handoffGateId) {
     const hg = GATES.find((x) => x.id === state.handoffGateId);
     if (hg && !gateStatus(hg, state.elapsed).open) {
@@ -2530,6 +2754,50 @@ if (import.meta.env.DEV) {
     jobs: { take: takeJob, drop: dropJob, vm: shopVm },
     hints: { key: buyKeyHint, gate: buyGateHint },
     rechargeKey: rechargeKeyNow,
+    heat: {
+      get: () => ({
+        heat: { ...state.heat },
+        cool: { ...state.heatCool },
+        warrantUntil: state.warrantUntil,
+        warrantLeft: state.warrantUntil > 0 ? Math.max(0, state.warrantUntil - state.elapsed) : 0,
+        chase: state.chase ? { ...state.chase } : null,
+      }),
+      add: (zone: Zone, n: number, reason = 'test hook') => addHeat(zone, n, reason),
+      set: (zone: Zone, n: number) => {
+        state.heat[zone] = clampHeat(n);
+        state.heatCool[zone] = 0;
+        refreshHud();
+      },
+      clear: () => {
+        endChase('');
+        state.warrantUntil = 0;
+        for (const z of ZONE_ORDER) {
+          state.heat[z] = 0;
+          state.heatCool[z] = 0;
+        }
+        refreshHud();
+      },
+      endChase: () => endChase(''),
+      guards: () =>
+        guardSets[state.zone].map((u, i) => ({
+          index: i,
+          x: Number(u.x.toFixed(2)),
+          z: Number(u.z.toFixed(2)),
+          active: i < patrolCount(isDark(state.elapsed)),
+          alert: state.chase !== null && state.chase.zone === state.zone && state.chase.guard === i,
+        })),
+      constants: {
+        HEAT_MAX,
+        HEAT_CHASE_AT,
+        HEAT_WARRANT_AT,
+        WARRANT_MINUTES,
+        HEAT_COOL_MINUTES,
+        GUARD_CATCH_RADIUS,
+        GUARD_SPEED,
+        GUARD_LINGER_SECONDS,
+        HEAT_FINE_RATE,
+      },
+    },
     party: {
       clientId,
       joinedAt,

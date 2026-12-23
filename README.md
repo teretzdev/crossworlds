@@ -11,6 +11,7 @@ The main mode is a three-layer heist game. The villain mode, **The Marrow Saint*
 - The Map Room and the Theatre, with storm jars, Applause, Mother's vat, and the Stitched Colossus.
 - Caper 1, "The Borrowed Thunder", and Caper 2, "The Family Recipe".
 - Marrow Tonic, Suspicion for each layer (0–6), charity days, and 8 back-door tags.
+- Local heat per layer, patrol guards (police, security bots, town watch), chases, and a cross-zone warrant (R8).
 - Day 1 starts at 30:00. The Wait button offers the next storm window or the next dusk.
 
 Not built yet: Capers 3–6, four more monsters, the Raid encounter, and 8 of the 12 Hinge rooms.
