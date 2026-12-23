@@ -46,12 +46,22 @@ export function theatreWalkable(x: number, z: number): boolean {
   return true;
 }
 
-// ----- Applause, storm jars, and the first caper (Caper 1, The Borrowed Thunder) -----
+// ----- Applause, storm jars, and capers (The Borrowed Thunder, The Family Recipe) -----
 export const APPLAUSE_MAX = 5;
 export const APPLAUSE_TITLES = ['', 'Chuckle', 'Cackle', 'Peal', 'Ovation', 'The Marrow Laugh'];
 export const JAR_CAP = 3;
 export const VAT_CHARGES = 2;
 export const VAT_MINUTES = 12; // game minutes in Mother's vat for the Stitched Colossus
+
+// Suspicion (the cover meter): one track per layer, 0-6. planning/13-evil-lab.md.
+export const SUSPICION_MAX = 6;
+export const CHARITY_COST = 60; // local money or 3 tonic bottles, lowers this layer by 1
+const SUSPICION_TITLES = ['Saint', 'Saint', 'Whispers', 'Watched', 'Warrant talk', 'One step from a raid', 'Raid!'];
+
+export function suspicionTitle(n: number): string {
+  const i = Math.max(0, Math.min(SUSPICION_MAX, Math.round(n)));
+  return SUSPICION_TITLES[i];
+}
 
 export function applauseTitle(n: number): string {
   const i = Math.max(0, Math.min(APPLAUSE_MAX, Math.round(n)));
@@ -73,6 +83,10 @@ export interface CaperDef {
   id: string;
   title: string;
   story: string;
+  tagline: string; // subtitle line on the Map Room caper board
+  markerTag: string; // footer line on the town job markers
+  doneLine: string; // board line when all three jobs are done
+  rewardLine: string; // board footer with the rewards
   planApplause: number; // planning aloud in the Map Room
   finishApplause: number; // clean scapegoat beat when all three jobs are done
   charges: number; // storm charges that fill the jars
@@ -84,6 +98,10 @@ export const CAPERS: CaperDef[] = [
     id: 'borrowed-thunder',
     title: 'The Borrowed Thunder',
     story: 'Borrow Sci-fi static on a clear Modern night and fire it into the Hinge storm-crown.',
+    tagline: 'Caper 1 · three layer jobs, one borrowed storm',
+    markerTag: 'THE BORROWED THUNDER · THE HINGE',
+    doneLine: 'DONE — the storm is caught. Wake the Colossus in the Theatre.',
+    rewardLine: 'Plan aloud +1 Applause · Bolt +2 storm charges · All 3 jobs +1 Applause',
     planApplause: 1,
     finishApplause: 1,
     charges: 2,
@@ -120,6 +138,86 @@ export const CAPERS: CaperDef[] = [
       },
     ],
   },
+  {
+    id: 'family-recipe',
+    title: 'The Family Recipe',
+    story:
+      'Price gap: each layer buys its cheap resource at 10. Steal Kestrel\'s three-part patent at Glasshouse Green and sell one Marrow Tonic in all three layers for 20.',
+    tagline: 'Caper 2 · three layer jobs, one recipe sold in all three',
+    markerTag: 'THE FAMILY RECIPE · THE HINGE',
+    doneLine: 'DONE — the tonic recipe and patent are yours. Sell Marrow Tonic at any shop.',
+    rewardLine: 'Plan aloud +1 Applause · Garden speech +1 Applause · All 3 jobs: tonic, patent, 2 back doors',
+    planApplause: 1,
+    finishApplause: 0,
+    charges: 0,
+    jobs: [
+      {
+        zone: 'modern',
+        place: 'Modern · Glasshouse Green',
+        action: 'Pour the Night Jar and cut Marrow Bloom',
+        where: 'City greenhouse and garden pavilion',
+        x: -53.5,
+        z: 31.4,
+        color: '#4fb3e8',
+        applause: 1,
+      },
+      {
+        zone: 'scifi',
+        place: 'Sci-fi · Glasshouse Green',
+        action: 'Start the jammer and turn the bio-core crank',
+        where: 'The bio dome',
+        x: -49.2,
+        z: 25.7,
+        color: '#3fe6ff',
+        applause: 0,
+      },
+      {
+        zone: 'fantasy',
+        place: 'Fantasy · Glasshouse Green',
+        action: 'Swap the relic vial and collect alms',
+        where: 'The enchanted grove',
+        x: -57.2,
+        z: 24.7,
+        color: '#f0c96a',
+        applause: 0,
+      },
+    ],
+  },
 ];
 
 export type CaperStage = 'idle' | 'active' | 'done';
+
+// ----- Back doors (H5) and the Room Dial Lock (prompt 12, planning/13) -----
+// Each back door has a brass tag and one town spot. Set the Room Dial to a layer, then walk out the back door in the Hall.
+export interface BackDoorDef {
+  id: string;
+  tag: string;
+  place: string; // district and landmark line
+  x: number; // town world position (same spot in all three skins)
+  z: number;
+}
+
+export const BACK_DOORS: BackDoorDef[] = [
+  { id: 'docks', tag: 'Docks', place: 'Docklands (L3)', x: 38.6, z: 25.2 },
+  { id: 'glasshouse-shed', tag: 'Glasshouse Shed', place: 'Glasshouse Green (L7)', x: -53.5, z: 31.4 },
+  { id: 'market-cellar', tag: 'Market Cellar', place: 'Market Row (L5)', x: 4.1, z: 27.0 },
+  { id: 'vault-tunnel', tag: 'Vault Tunnel', place: 'Vault Quarter (L4)', x: -49.5, z: -18.0 },
+  { id: 'tower-lift', tag: 'Tower Lift', place: 'Spire Heights (L2)', x: -10.5, z: -22.5 },
+  { id: 'harbor-lamp', tag: 'Harbor Lamp Room', place: 'Harbor Light Point (L8)', x: 50.0, z: 30.0 },
+  { id: 'undercroft-chapel', tag: 'Undercroft Chapel', place: 'The Undercroft (L6)', x: 2.5, z: -6.5 },
+  { id: 'old-bridge-alcove', tag: 'Old Bridge Alcove', place: 'Old Bridge (L1)', x: -2.5, z: 7.5 },
+];
+
+export function backDoorById(id: string): BackDoorDef | undefined {
+  return BACK_DOORS.find((b) => b.id === id);
+}
+
+// The Room Dial Lock: three sockets (one resource each) and three phase keys turned in 30 s real time.
+export const LOCK_WINDOW_SECONDS = 30;
+export const LOCK_COOLDOWN_MINUTES = 2; // game minutes after a late key
+export const LOCK_SOCKETS: Array<{ zone: Zone; item: string; label: string; color: string }> = [
+  { zone: 'modern', item: 'copper-wire', label: 'Copper wire socket', color: '#ffb347' },
+  { zone: 'scifi', item: 'coolant-cell', label: 'Coolant cell socket', color: '#3fe6ff' },
+  { zone: 'fantasy', item: 'mana-dust', label: 'Mana dust socket', color: '#f0c96a' },
+];
+export const LOCK_PLAQUE = 'No one gets downstairs until all three agree on the same moment.';

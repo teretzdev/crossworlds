@@ -69,3 +69,23 @@ export function nextDawnOrDusk(elapsed: number): number {
   const dayStart = elapsed - t;
   return t < HALF_DAY ? dayStart + HALF_DAY : dayStart + DAY_MINUTES;
 }
+
+// Storm windows (Fantasy 34:00, Sci-fi 40:00, Modern 46:00) within each day.
+const STORM_WINDOW_STARTS = [34, 40, 46];
+
+// Skip to the start of the next storm window at or after the given time.
+export function nextStormWindow(elapsed: number): number {
+  const t = timeOfDay(elapsed);
+  const dayStart = elapsed - t;
+  for (const s of STORM_WINDOW_STARTS) {
+    if (s > t + 1e-9) return dayStart + s;
+  }
+  return dayStart + DAY_MINUTES + STORM_WINDOW_STARTS[0];
+}
+
+// Skip to the next dusk (HALF_DAY) at or after the given time.
+export function nextDusk(elapsed: number): number {
+  const t = timeOfDay(elapsed);
+  const dayStart = elapsed - t;
+  return t < HALF_DAY ? dayStart + HALF_DAY : dayStart + DAY_MINUTES + HALF_DAY;
+}

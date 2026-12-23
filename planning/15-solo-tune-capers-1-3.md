@@ -156,7 +156,7 @@ Max gains per caper with the tuned rules: 4 (plan, public scene, monster bow, sc
 | Run | Caper 1 | Caper 2 | Caper 3 | Result |
 |---|---|---|---|---|
 | Clean (this walkthrough) | 0 | 0 | 0 | Stays Saint. |
-| Sloppy: leave Pell, own laugh, failed Night Jar | Sci-fi 1 | Sci-fi 2, Modern 1, Fantasy 1 | Sci-fi 5, Modern 1, Fantasy 1 (Docks used +1; rush last job in Sci-fi +1) | Whispers in Sci-fi (5), Watched in Modern and Fantasy. No Raid unless the echo makes the whole caper loud in all layers (then Sci-fi 6, raid at end of Caper 3). |
+| Sloppy: leave Pell, own laugh, failed Night Jar | Sci-fi 1 | Sci-fi 2, Modern 1, Fantasy 1 | Sci-fi 5, Modern 1, Fantasy 1 (Docks used +1; rush last job in Sci-fi +1) | Sci-fi reaches 5 (one step from a raid). No raid yet; no layer reaches 6 before Caper 4. The loud-caper check does not add in Sci-fi, because the monster bow is in Modern. If the echo is read as making the whole caper loud in all layers, Sci-fi goes to 6 and a raid starts at the end of Caper 3. |
 
 Clean Capers 1–3 add 0 Suspicion. The meter moves only on listed mistakes. That is intended: the first three capers teach the cover. A Raid at 6 needs repeated mistakes or a bad Caper 4–6.
 

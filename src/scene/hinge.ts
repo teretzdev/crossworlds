@@ -388,6 +388,8 @@ function buildHallDoor(door: HallDoor, glowTex: THREE.Texture, seed: number): { 
 export interface HingeHall {
   group: THREE.Group;
   setDial(mark: DialMark): void;
+  setBackDoor(tag: string, layer: string, open: boolean): void;
+  setLock(sockets: Partial<Record<Zone, boolean>>, keys: Partial<Record<Zone, boolean>>, solved: boolean): void;
   update(timeSec: number, dt: number): void;
 }
 
@@ -709,9 +711,104 @@ export function buildHingeHall(): HingeHall {
     });
   }
 
+  // ----- Back door to the tagged Back Doors (H5): north-west diagonal wall -----
+  const BACK_DOOR = { lx: -5.91, lz: -5.91, insideLx: -4.2, insideLz: -4.2 };
+  const backBoard = document.createElement('canvas');
+  backBoard.width = 760;
+  backBoard.height = 220;
+  const backCtx = backBoard.getContext('2d')!;
+  const backTex = new THREE.CanvasTexture(backBoard);
+  backTex.colorSpace = THREE.SRGBColorSpace;
+  let backTag = '';
+  let backLayer = '';
+  let backOpen = false;
+  const drawBackBoard = (): void => {
+    backCtx.fillStyle = '#120d09';
+    backCtx.fillRect(0, 0, 760, 220);
+    backCtx.strokeStyle = backOpen ? '#f0c96a' : '#6b5433';
+    backCtx.lineWidth = 10;
+    backCtx.strokeRect(12, 12, 736, 196);
+    backCtx.textAlign = 'center';
+    backCtx.fillStyle = '#f0c96a';
+    backCtx.font = "bold 46px Georgia, 'Times New Roman', serif";
+    backCtx.fillText('BACK DOORS', 380, 72);
+    backCtx.font = 'bold 32px Georgia, \'Times New Roman\', serif';
+    backCtx.fillStyle = backOpen ? '#f4ead2' : '#a2937a';
+    backCtx.fillText(backTag ? `TAG: ${backTag.toUpperCase()}` : 'NO TAGS YET — EARN ONE IN A CAPER', 380, 128);
+    backCtx.font = '25px Georgia, \'Times New Roman\', serif';
+    backCtx.fillStyle = backOpen ? '#9fdf80' : '#bfb49c';
+    backCtx.fillText(backOpen ? `opens onto ${backLayer}` : 'Turn the dial to a layer. Press E to pick a tag.', 380, 176);
+  };
+  drawBackBoard();
+  const backDoorGroup = new THREE.Group();
+  backDoorGroup.position.set(BACK_DOOR.lx, 0, BACK_DOOR.lz);
+  backDoorGroup.rotation.y = Math.atan2(5.91, 5.91);
+  group.add(backDoorGroup);
+  const backFrameMat = std('#3a2c1d', { roughness: 0.6, metalness: 0.35 });
+  box(0.3, 3.4, 0.4, backFrameMat, -1.05, 1.7, 0.08, backDoorGroup);
+  box(0.3, 3.4, 0.4, backFrameMat, 1.05, 1.7, 0.08, backDoorGroup);
+  box(2.4, 0.32, 0.44, backFrameMat, 0, 3.56, 0.08, backDoorGroup);
+  box(1.86, 3.12, 0.1, std('#241c14', { roughness: 0.8 }), 0, 1.56, 0.06, backDoorGroup);
+  for (const sx of [-0.5, 0.5]) box(0.07, 2.7, 0.06, brassMat, sx, 1.6, 0.13, backDoorGroup);
+  const backThreshold = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 0.04, 0.62),
+    new THREE.MeshStandardMaterial({ color: '#f0c96a', emissive: '#f0c96a', emissiveIntensity: 0.25, roughness: 0.4 }),
+  );
+  backThreshold.position.set(0, 0.02, 0.42);
+  backDoorGroup.add(backThreshold);
+  const backPlate = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 0.64),
+    new THREE.MeshStandardMaterial({ map: backTex, emissiveMap: backTex, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.7 }),
+  );
+  backPlate.position.set(0, 3.98, 0.2);
+  backDoorGroup.add(backPlate);
+
+  // ----- Room Dial Lock: three sockets round the dial rim and three phase keys on the floor (prompt 12) -----
+  const socketMats: Partial<Record<Zone, THREE.MeshStandardMaterial>> = {};
+  const LOCK_COLORS: Record<Zone, string> = { modern: '#ffb347', scifi: '#3fe6ff', fantasy: '#f0c96a' };
+  const SOCKET_ANGLE: Record<Zone, number> = { modern: 0, scifi: (2 * Math.PI) / 3, fantasy: (4 * Math.PI) / 3 };
+  (['modern', 'scifi', 'fantasy'] as Zone[]).forEach((z) => {
+    const a = SOCKET_ANGLE[z];
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.12, 12), std('#2a2118', { roughness: 0.6, metalness: 0.4 }));
+    cup.position.set(Math.sin(a) * 0.82, 0.99, Math.cos(a) * 0.82);
+    solid(cup, dialGroup);
+    const mat = new THREE.MeshStandardMaterial({ color: LOCK_COLORS[z], emissive: LOCK_COLORS[z], emissiveIntensity: 0.15, roughness: 0.35 });
+    socketMats[z] = mat;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), mat);
+    orb.position.set(Math.sin(a) * 0.82, 1.07, Math.cos(a) * 0.82);
+    dialGroup.add(orb);
+  });
+  const keyMats: Record<Zone, THREE.MeshStandardMaterial> = {
+    modern: new THREE.MeshStandardMaterial({ color: '#ffb347', emissive: '#ffb347', emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.4 }),
+    scifi: new THREE.MeshStandardMaterial({ color: '#3fe6ff', emissive: '#3fe6ff', emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.4 }),
+    fantasy: new THREE.MeshStandardMaterial({ color: '#f0c96a', emissive: '#f0c96a', emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.4 }),
+  };
+  const KEY_SPOTS: Record<Zone, [number, number]> = { modern: [-3.0, 2.4], scifi: [0, -3.6], fantasy: [3.0, 2.4] };
+  for (const z of ['modern', 'scifi', 'fantasy'] as Zone[]) {
+    const [kx, kz] = KEY_SPOTS[z];
+    const kg = new THREE.Group();
+    kg.position.set(kx, 0, kz);
+    group.add(kg);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.08, 14), std('#3a2c1d', { roughness: 0.7, metalness: 0.3 }));
+    base.position.y = 0.04;
+    solid(base, kg);
+    const stem = box(0.07, 0.5, 0.07, keyMats[z], 0, 0.34, 0, kg);
+    stem.rotation.z = 0.35;
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 8, 18), keyMats[z]);
+    bow.position.set(-0.09, 0.66, 0);
+    bow.rotation.y = Math.PI / 2;
+    kg.add(bow);
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: glowTex, color: LOCK_COLORS[z], transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    sp.position.set(0, 0.45, 0);
+    sp.scale.set(1.3, 1.3, 1);
+    kg.add(sp);
+  }
+
   // ----- Wall sconce on the north-west diagonal, lamp posts by the start -----
   {
-    const sconceSpots: Array<[number, number]> = [[-5.95, -5.95]];
+    const sconceSpots: Array<[number, number]> = [[-3.05, -8.18]];
     for (const [x, z] of sconceSpots) {
       box(0.26, 0.5, 0.26, brassMat, x, 3.0, z);
       const orb = new THREE.Mesh(
@@ -799,6 +896,22 @@ export function buildHingeHall(): HingeHall {
       }
       pointer.userData.target = MARK_ANGLES[mark];
       innerTarget = isLabRoom(mark) ? 1 : 0;
+    },
+    setBackDoor(tag: string, layer: string, open: boolean): void {
+      if (tag === backTag && layer === backLayer && open === backOpen) return;
+      backTag = tag;
+      backLayer = layer;
+      backOpen = open;
+      drawBackBoard();
+      backTex.needsUpdate = true;
+      (backThreshold.material as THREE.MeshStandardMaterial).emissiveIntensity = open ? 1.5 : 0.2;
+    },
+    setLock(sockets: Partial<Record<Zone, boolean>>, keys: Partial<Record<Zone, boolean>>, solved: boolean): void {
+      for (const z of ['modern', 'scifi', 'fantasy'] as Zone[]) {
+        const sm = socketMats[z];
+        if (sm) sm.emissiveIntensity = sockets[z] ? 2.2 : 0.15;
+        keyMats[z].emissiveIntensity = keys[z] || solved ? 2.4 : 0.35;
+      }
     },
     update(timeSec: number, dt: number): void {
       for (const fn of anim) fn(timeSec);

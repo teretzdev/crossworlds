@@ -25,9 +25,14 @@ This folder holds the agreed design for a game with one town map and three layer
 | `14-capers.md` | Six capers (and 4 side seeds) for the Marrow Saint, with layer jobs, exploits, twists, unlocks, and test goals. |
 | `15-solo-tune-capers-1-3.md` | Solo walkthrough of Capers 1–3: ledgers, starting state, and the values changed (and why). |
 | `16-solo-playtest-capers-1-3.md` | Full solo paper playtest of Capers 1–3: times, Applause and Suspicion totals, and the numbers that feel off. |
+| `17-proposed-fixes-open-findings.md` | Proposed fixes for open findings in 16 section 7; items applied Dec 20. |
+| `18-merge-decisions.md` | Merge log for the WS/1 chats: what each chat adds, decision rows, clashes to watch, licence holds, open points. |
+| `18-session-summary.md` | WS chat session summary (Dec 22): lab steps 1–4: Day 1 at 30:00, Wait shortcuts, Caper 2, Marrow Tonic, Suspicion, back doors, Room Dial Lock. |
+| `19-chat-export.md` | Export of the WS chat: user messages, turn-by-turn decisions, game facts, key files. |
+| `chats/README.md` | Chat merge index (`WS - …` and `1 - …` chats), one folder per chat with reply, conversation, and manifest. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
 
-Villain campaign: files 13 and 14 add a separate mode. The main game and the town rules in 01–12 stay as they are. See `13-evil-lab.md` for the pitch.
+Villain campaign: files 13–19 add a separate mode and the record of its build. The main game and the town rules in 01–12 stay as they are. See `13-evil-lab.md` for the pitch. File number 18 exists twice: `18-merge-decisions.md` is the merge log; `18-session-summary.md` is the WS chat's session summary.
 
 ## Open questions
 

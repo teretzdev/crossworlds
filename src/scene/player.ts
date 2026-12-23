@@ -24,6 +24,14 @@ export class PlayerRig {
   camYaw = 0;
   camPitch = 0.5;
   camDist = 12.5;
+  view: 'third' | 'first' = 'third';
+
+  private readonly THIRD_PITCH_MIN = 0.22;
+  private readonly THIRD_PITCH_MAX = 1.15;
+  private readonly FIRST_PITCH_MIN = -1.05;
+  private readonly FIRST_PITCH_MAX = 1.05;
+  private savedThirdPitch = 0.5;
+  private savedFirstPitch = 0.05;
 
   private readonly accentMat: THREE.MeshStandardMaterial;
   private readonly legL = new THREE.Group();
@@ -184,6 +192,29 @@ export class PlayerRig {
     this.downed = value;
   }
 
+  // V key: swap between the third-person orbit camera and a first-person eye camera.
+  toggleView(): 'third' | 'first' {
+    if (this.view === 'third') {
+      this.savedThirdPitch = this.camPitch;
+      this.view = 'first';
+      this.camPitch = this.savedFirstPitch;
+      this.group.visible = false;
+    } else {
+      this.savedFirstPitch = this.camPitch;
+      this.view = 'third';
+      this.camPitch = this.savedThirdPitch;
+      this.group.visible = true;
+    }
+    return this.view;
+  }
+
+  setPitch(pitch: number): void {
+    this.camPitch =
+      this.view === 'first'
+        ? THREE.MathUtils.clamp(pitch, this.FIRST_PITCH_MIN, this.FIRST_PITCH_MAX)
+        : THREE.MathUtils.clamp(pitch, this.THIRD_PITCH_MIN, this.THIRD_PITCH_MAX);
+  }
+
   update(dt: number, input: MoveInput, speed = 7): boolean {
     const len = Math.hypot(input.forward, input.strafe);
     let moving = false;
@@ -221,6 +252,22 @@ export class PlayerRig {
   }
 
   updateCamera(camera: THREE.PerspectiveCamera, dt: number): void {
+    if (this.view === 'first') {
+      // Eye sits at head height; look along the same yaw as the third-person camera.
+      const cp = Math.cos(this.camPitch);
+      const eyeY = this.y + 1.7;
+      this.camPos.set(this.x, eyeY, this.z);
+      // The Hinge Hall and lab rooms clamp the camera; the first-person eye must stay inside too.
+      if (this.camClamp) this.camClamp(this.camPos);
+      this.camLook.set(
+        this.camPos.x - Math.sin(this.camYaw) * cp,
+        this.camPos.y - Math.sin(this.camPitch),
+        this.camPos.z - Math.cos(this.camYaw) * cp,
+      );
+      camera.position.copy(this.camPos);
+      camera.lookAt(this.camLook);
+      return;
+    }
     const ty = this.y + 1.35;
     const cp = Math.cos(this.camPitch);
     this.desired.set(

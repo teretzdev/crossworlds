@@ -210,6 +210,33 @@ Checks in the local browser (Dec 21, 2026):
 - Screenshots: `docs/screenshots/hinge-map-room.png` (Map Room with the caper board at 1 / 3 jobs and the town model), `docs/screenshots/hinge-theatre.png` (Theatre with the woken Stitched Colossus, Mother's vat, the lightning posts and the Chorus vats), both 1280 x 720 PNG.
 - Not checked with real key presses: walking the rooms and town by hand (movement uses the same code as the Hall, checked with `placeAt` + `tick`).
 
+## Hinge lab steps 1–4: pacing, Caper 2, Suspicion, back doors, Room Dial Lock (Dec 22, 2026)
+
+Merged from branch `freebuff/ws-mad-scientist-lair-with-interdimensional-capers` (commit `0d036cc`). Full details are in `planning/18-session-summary.md`.
+
+- **Pacing fixes:** Day 1 starts at **30:00**; Wait at a shop offers **Next storm window** and **Next dusk** (`nextStormWindow`, `nextDusk` in `src/game/clock.ts`).
+- **Caper 2, The Family Recipe** (`src/data/lab.ts`, `src/main.ts`, `src/scene/lab.ts`, `src/ui/shop.ts`, `src/data/shops.ts`): three jobs at Glasshouse Green (Marrow Bloom, bio-core crank, relic vial). Prep happens at the Map Room table: copper wire + the Kestrel static voucher → Null Choir jammer; 1 empty jar + 1 storm charge → filled Night Jar. Missing parts block the caper with a reason. Reward: Marrow Tonic recipe, 3 bottles, the 3/3 Kestrel patent, and the Glasshouse Shed and Market Cellar back doors.
+- **Marrow Tonic** (new shop section): brew 3 bottles for 30 local money; sell 1 for 20 in any layer; the 10th bottle sold or given (any layer) hums the Doctor's laugh and Auditor Vex hears it. Constants: `TONIC_BATCH`, `TONIC_BATCH_COST`, `TONIC_PRICE`, `TONIC_HUM_AT`.
+- **Suspicion:** one 0–6 track per layer (Saint, Whispers, Watched, Warrant talk, One step from a raid, Raid!). Entry question at 2+ (log only), loud caper +1 at 4+, watched back door +1 at 3+, every back door watched at 4+. Charity day costs 60 local money or 3 tonic bottles for −1. Raid at 6 is a log warning only.
+- **Back doors (H5):** 8 tags in `BACK_DOORS`. A doorway on the Hall's north-west wall shows the selected tag and layer. E at the door cycles earned tags; walking through travels to the tag spot in the layer set on the Room Dial. No town map marker.
+- **Room Dial Lock:** three sockets (copper wire, coolant cell, mana dust). R at the Hall dial loads a socket from the bag; R at the Hinge front in a layer turns that layer's phase key. All three keys within 30 s opens the deep passage. A late key resets the keys, cools 2 game minutes, and adds +1 Suspicion in the layer of the last key.
+- **Controls added:** E at the Hall back door cycles tags; R loads a socket or turns a phase key.
+- **Dev hooks:** `lab.backDoor.cycle/travel/list`, `lab.lock.load/turn/action/prompt/sockets/keys`, `lab.backDoorWorld`, `lab.backDoorInside`.
+- **Checks in the branch (Dec 22):** `npm run build` passes; browser smoke test with `__breachline` covered the Caper 1 → 2 handoff, prep consumption, Caper 2 loot, tonic brew/sell/hum, Suspicion and charity day, back-door cycle and travel, and the lock (load, solve, late-key reset). No console errors.
+- **Not checked:** Hall visuals with the new back door, sockets, and phase keys; a full playthrough from Day 1; audio and mobile. In this merge, `npm run build` passes and the dev server starts; the page itself was not inspected.
+- **Open (steps 5–9):** other monsters (Gloaming, Drowned Gentleman, Iron Bride, Uncle Cerebrum); Capers 3–6; WorldSmith batch 2 and licence; real network multiplayer; audio, minimap, labels, mobile. Only 4 of 12 lab rooms exist (the front, Hall, Map Room, Theatre).
+
+## Thread 1: 1st/3rd person view toggle (Dec 23, 2026)
+
+Merged by hand from the thread `1 — slice 1 build, playtest, 1st/3rd person view` in `teretzdev/crossworlds-thread-1-view` @ `39b330c` (decision row 14 in `18-merge-decisions.md`).
+
+- **Toggle:** press `V` or click the new HUD chip `#viewBtn` (`3rd` / `1st`). Default is third person. The log line says `Camera: first person. Press V to switch.` or `Camera: third person. Press V to switch.`
+- **First person** (`src/scene/player.ts`): the player model is hidden, the camera sits at eye height `y + 1.7`, wheel zoom is off, and the view has its own pitch limits (first −1.05..1.05, third 0.22..1.15). Each view keeps its own pitch; default first-person pitch 0.05, default third-person pitch 0.5.
+- **Room camera clamps** (Hinge Hall, Map Room, Theatre) are applied to the first-person eye too, so the view stays inside the walls.
+- **Dev hook:** `__breachline.toggleView`.
+- **Controls hint:** the HUD footer adds `V 1st/3rd view`.
+- **Check:** `npm run build` passes. The page was not opened in a browser for this merge; the first-person view is not visually verified. The optional text fix ("Rift & Co..") does not apply: that string is not in this working tree.
+
 ## Build order after this
 
 1. ~~Keyed and unstable gates + wards + key items (B02, B05, B06, B07–B09).~~ Done in slice 1b (without unstable-gate damage).
@@ -217,9 +244,11 @@ Checks in the local browser (Dec 21, 2026):
 3. ~~Shop jobs and ranks 2–3.~~ Done (see the shop jobs section above).
 3b. ~~Hinge start: Hall, three front doors, scientist look, Hinge front in town.~~ Done (see the Hinge Hall start section above).
 3c. ~~Hinge lab: Map Room, Theatre, Room Dial room marks, inner door, Caper 1 The Borrowed Thunder, storm jars, Applause, Mother's vat and the Stitched Colossus.~~ Done (see the Hinge lab section above).
+3d. ~~Hinge lab steps 1–4: pacing fixes, Caper 2 The Family Recipe, Marrow Tonic, Suspicion, back doors, Room Dial Lock.~~ Done (see the section above).
 4. Heat and guards.
 5. "The Quiet Ledger" mission steps.
 6. WorldSmith batch 2 and licence check (W6).
+7. Remaining Marrow Saint steps 5–9: other monsters, Capers 3–6, real network, audio, minimap, labels, mobile.
 
 ## How to run
 
