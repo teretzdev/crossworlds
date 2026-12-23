@@ -17,6 +17,8 @@ export const WARRANT_MINUTES = WARRANT_GAME_HOURS * CLOCK_MINUTES_PER_HOUR; // 2
 export const HEAT_COOL_MINUTES = 4; // 1 heat level cools per 4 minutes of play (1x) when not chased and not in a shop — guess
 export const HEAT_STEAL_KEY = 2; // taking a zone key from its landmark is theft — guess
 export const HEAT_UNSTABLE_CROSS = 1; // an unstable-gate crossing is loud and public — guess
+export const HEAT_TIMED_CROSS = 1; // crossing a timed gate inside its public window (R14) — guess
+export const HEAT_HANDOFF = 1; // a hand-off through a timed gate is a public trade in that gate's zone (R12) — guess
 
 export const GUARD_CATCH_RADIUS = 1.8; // world units — guess
 export const SHOP_SAFE_RADIUS = 3.0; // a breacher shop and its doorstep are safe (R22); guards wait outside — guess

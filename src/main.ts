@@ -93,8 +93,10 @@ import {
   HEAT_CHASE_AT,
   HEAT_COOL_MINUTES,
   HEAT_FINE_RATE,
+  HEAT_HANDOFF,
   HEAT_MAX,
   HEAT_STEAL_KEY,
+  HEAT_TIMED_CROSS,
   HEAT_UNSTABLE_CROSS,
   HEAT_WARRANT_AT,
   LAW_NAMES,
@@ -2028,6 +2030,7 @@ function completeCrossing(): void {
   player.placeAt(p.x, p.z);
   addLog(`You cross ${g.id} ${g.name}: ${PALETTES[from].title} → ${PALETTES[other].title}.`);
   if (g.kind === 'unstable') addHeat(other, HEAT_UNSTABLE_CROSS, `you crossed ${g.id} in the open`);
+  else if (g.kind === 'timed') addHeat(other, HEAT_TIMED_CROSS, `you crossed ${g.id} in its public window`);
   completeJobsForGate(g.id);
   applyZone(other);
 }
@@ -2259,6 +2262,7 @@ function handleHandoffOffer(msg: { id: string; from: string; gateId: string; ite
   postParty({ type: 'handoff-result', id: msg.id, from: clientId, to: msg.from, ok: !reason, reason: reason ?? '' });
   if (!reason && g && item) {
     addLog(`Partner passed ${item.name} through ${g.id} ${g.name}. You did not cross (R12).`);
+    addHeat(state.zone, HEAT_HANDOFF, `a partner passed ${item.name} through ${g.id} in the open`);
     refreshHud();
   } else {
     addLog(`Hand-off refused: ${reason}`);
@@ -2276,6 +2280,7 @@ function handleHandoffResult(msg: { id: string; ok: boolean; reason: string }): 
     removeItem(pending.itemId);
     const where = g ? `${g.id} ${g.name}` : 'the gate';
     addLog(`Passed ${item?.name ?? 'item'} through ${where}. Neither player crossed (R12).`);
+    addHeat(state.zone, HEAT_HANDOFF, `you passed ${item?.name ?? 'an item'} through ${g?.id ?? 'the gate'} in the open`);
   } else {
     addLog(`Hand-off failed: ${msg.reason || 'your partner refused.'}`);
   }
@@ -2796,6 +2801,10 @@ if (import.meta.env.DEV) {
         GUARD_SPEED,
         GUARD_LINGER_SECONDS,
         HEAT_FINE_RATE,
+        HEAT_STEAL_KEY,
+        HEAT_UNSTABLE_CROSS,
+        HEAT_TIMED_CROSS,
+        HEAT_HANDOFF,
       },
     },
     party: {
