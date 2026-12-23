@@ -39,7 +39,8 @@ The big prize: one old mecha per raid. Start it (30 s, loud), ride it out the he
 - Zones: outer yard (safe), small rooms (foot only), hangar row, tunnels (foot only), reactor room (fuel cells, many AI), old mech bay (foot through a vent), exits.
 - Counts per raid: 60 common, 12 rare, 8 heavy, 3 fuel cells, 1 old mecha, 24 enemy AI (about 12 active at once), 2 small exits, 1 heavy exit, 8 spawn points (6 foot, 2 mecha).
 - Players: 4 first, then 8. Humans per session: **6 (two teams of 3)**. Mechas per raid: 1 first, 2 at 8 players.
-- Teams: **two teams of 3** (decision row 40; this overrides the chat's "pairs only" and its 5-human cap). Friendly fire is off inside a team and on between teams. In solo mode a team is just the one player.
+- Teams: **two teams of 3** (decision row 40; this overrides the chat's "pairs only" and its 5-human cap). In solo mode a team is just the one player.
+- Friendly fire is **optional** (user, Dec 23, 2026; decision row 41). The raid host sets it for the session: on or off. The defaults are off inside a team and on between teams. In solo mode there is no friendly fire.
 - Timing: raid 5 minutes first (12–15 later). Small exits open at the start. Heavy exit opens at 2 minutes. Storm closes the heavy exit 1 minute before the end. At zero, the raid ends and the loot is lost.
 - Spawn protection: 10 s, or ends on shooting or moving toward the center. Spawns 15 m apart. No spawn in sight of rare loot. No joining after start.
 - Death: lose bag, kit and mecha. Body stays 60 s to loot. Wrecked mecha stays to salvage. No re-entry into the same raid.
@@ -60,6 +61,7 @@ The big prize: one old mecha per raid. Start it (30 s, loud), ride it out the he
 | Call heavy exit | 25 s | Loud | Mecha must stay in the zone |
 | Shoot fuel cell | Instant | Very loud | Blast hurts AI and players nearby |
 | Revive a teammate | 15 s | Low | Your team only, one use per raid |
+| Friendly fire (host option) | — | — | On or off per session; default: off inside a team, on between teams |
 
 Readable signals: a light beam over an exit call, a bright light and alarm in the bay when the old mecha starts, smoke on a damaged mecha, a noise circle on mechas.
 

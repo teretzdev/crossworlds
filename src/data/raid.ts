@@ -11,6 +11,9 @@ export const RAID_PROPS = {
   guestsMaxPerSession: 5, // owner + 5 others
   teamsPerSession: 2,
   teamSize: 3,
+  friendlyFireOptional: true, // host sets it on or off for the session (decision row 41)
+  friendlyFireInsideTeamDefault: false,
+  friendlyFireBetweenTeamsDefault: true,
   mechLimitFirstTest: 1,
   mechLimitAt8Players: 2,
   spawnProtectionSeconds: 10,
