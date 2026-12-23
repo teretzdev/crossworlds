@@ -2261,7 +2261,10 @@ function handleHandoffOffer(msg: { id: string; from: string; gateId: string; ite
   else if (!addItem(msg.itemId)) reason = 'bag is full (8 slots).';
   postParty({ type: 'handoff-result', id: msg.id, from: clientId, to: msg.from, ok: !reason, reason: reason ?? '' });
   if (!reason && g && item) {
-    addLog(`Partner passed ${item.name} through ${g.id} ${g.name}. You did not cross (R12).`);
+    const rose = clampHeat(state.heat[state.zone] + HEAT_HANDOFF) > state.heat[state.zone];
+    addLog(
+      `Partner passed ${item.name} through ${g.id} ${g.name}. You did not cross (R12).${rose ? ' Heat rose: hand-offs in the open are seen (R8).' : ''}`,
+    );
     addHeat(state.zone, HEAT_HANDOFF, `a partner passed ${item.name} through ${g.id} in the open`);
     refreshHud();
   } else {
@@ -2279,7 +2282,10 @@ function handleHandoffResult(msg: { id: string; ok: boolean; reason: string }): 
   if (msg.ok) {
     removeItem(pending.itemId);
     const where = g ? `${g.id} ${g.name}` : 'the gate';
-    addLog(`Passed ${item?.name ?? 'item'} through ${where}. Neither player crossed (R12).`);
+    const rose = clampHeat(state.heat[state.zone] + HEAT_HANDOFF) > state.heat[state.zone];
+    addLog(
+      `Passed ${item?.name ?? 'item'} through ${where}. Neither player crossed (R12).${rose ? ' Heat rose: hand-offs in the open are seen (R8).' : ''}`,
+    );
     addHeat(state.zone, HEAT_HANDOFF, `you passed ${item?.name ?? 'an item'} through ${g?.id ?? 'the gate'} in the open`);
   } else {
     addLog(`Hand-off failed: ${msg.reason || 'your partner refused.'}`);
