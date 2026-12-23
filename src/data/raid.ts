@@ -7,8 +7,10 @@ export const RAID_PROPS = {
   // Players and teams
   playersFirstTest: 4,
   playersLater: 8,
-  humansPerSession: 5, // owner + 4 others (crawlers and raids)
-  guestsMaxPerSession: 4,
+  humansPerSession: 6, // two teams of 3 (decision row 40)
+  guestsMaxPerSession: 5, // owner + 5 others
+  teamsPerSession: 2,
+  teamSize: 3,
   mechLimitFirstTest: 1,
   mechLimitAt8Players: 2,
   spawnProtectionSeconds: 10,
