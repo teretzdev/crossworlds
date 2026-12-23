@@ -63,5 +63,10 @@
       "note": "The 12 filenames are in docs/reference/ironhold-3d-ring/worldsmith/mecha-depot/3d-ring/renders/manifest.json."
     }
   ],
-  "assets": []
+  "assets": [],
+  "large_files_added_dec_23": {
+    "added": "worldsmith/mecha-depot/3d-ring/ironhold-mecha-depot-ring.glb + renders/*.png (12)",
+    "still_remote": "none from the ring folder"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)"
 }

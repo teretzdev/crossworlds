@@ -84,5 +84,10 @@
     "LOCAL ONLY: /workspace/chats/aaf759821fc893c1cc62798d/vendor/riverwatch/node_modules/ (git-ignored dependencies; not needed).",
     "LOCAL ONLY: pre-existing unrelated workspace edits at the original workspace root (renames blender_*.py, town_*.py, statue_*.py, knot_*.py, build_board.py into blender/; compare.py deleted; unused old images deleted from files/), uncommitted and untouched.",
     "Checks from the reply: npm test 14 pass / 0 fail (13 in test/yard.test.js, 1 in test/mapWall.test.js); npm run build exit 0; level JSONs match window.riverwatch.levelData; viewer check on files/level-3d.html passed before the move, not re-run after it. One-time favicon.ico 404 (no favicon link)."
-  ]
+  ],
+  "large_files_added_dec_23": {
+    "added": "files/riverwatch-junkyard.glb; files/riverwatch-warparty.glb (sha256 verified); vendor/riverwatch/shots/still-*.png (8)",
+    "still_remote": "rest of branch (other workstreams)"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)"
 }

@@ -88,5 +88,10 @@
   "not_copied": [
     "LOCAL ONLY (gitignored): site/worker.js, site/manifest.json, site/site-id.txt and site/assets/ are in the other chat folder /workspace/chats/9cd752cea5b42313afa26455/site/. Not touched; the public URL serves the content.",
     "Public gallery content itself is hosted at https://dungeon-town-galleries-9p311o.freebuff.site."
-  ]
+  ],
+  "large_files_added_dec_23": {
+    "added": "files/{arena,quarry}-vtt*.jpg (4 JPEG copies)",
+    "still_remote": "4K PNG masters (each >=25 MB on current commits), .blend/.glb, other files"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)"
 }

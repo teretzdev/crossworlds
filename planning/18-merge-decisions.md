@@ -177,3 +177,18 @@ Put assets with an unknown licence on hold in this table until rule W6 is closed
 - Rule W6 (licence check) is still open.
 - The real game name is still open (see `planning/README.md`).
 - A project from another engine (Unity, Python, Blender) is reference only unless a decision row says "port".
+
+## 7. Large reference copies (Dec 23, 2026)
+
+- Rule changed by decision row 18: reference copies stay under about 25 MB per chat (25 MiB). Files that still do not fit stay on GitHub/Drive and are listed in the manifest.
+- **Sablewake:** Drive zip downloaded again and SHA-256 checked (`e01869db…cb0923`, 16,840,139 B). Added `public/models/Sablewake.glb` (17,007,660 B), the 2 fonts, all 12 extra maps, and the 6 `output/view-*.png` screenshots. Reference copy: 151 files, 26.05 MB (24.84 MiB). Still in the zip only: item `worldsmith-doc.json` / `completion.json`, `public/data/`, `package-lock.json`.
+- **IRONHOLD:** added the ring GLB (5,447,436 B) and its 12 renders from `teretzdev/ironhold` @ `b9432be`. Reference copy: 44 files, 13.78 MB.
+- **Riverwatch:** added 2 GLBs (SHA-256 matches the manifest) and 8 PNG stills from `teretzdev/dungeon-town` @ `901ead3`. Reference copy: 45 files, 12.18 MB (or 1.1 MB if measured without the new files; total is now 12.18 MB).
+- **Dungeon-town VTT:** added 4 JPEG copies (arena and quarry, plain and grid) from `teretzdev/dungeon-town` @ `e8cf14a`. Reference copy: 20 files, 15.69 MB. The 4K PNG masters stay on GitHub: on this commit they are each 25 MB or more, bigger than the per-chat cap.
+- **Dungeon-town mech dioramas:** added 6 renders (`{crawler,walker,apc}-{hero,vtt}.png`) from `teretzdev/dungeon-town` `main`. Reference copy: 23 files, 20.35 MB. The other 9 PNGs and 3 `.blend` files stay on GitHub (would exceed the cap).
+- **WorldSmith draft rooms:** added the map `worldsmith/maps/riverwatch-scrapring-klown-keep-run.png`. Reference copy: 85 files, 1.51 MB. `shots/` (37 MB) and `scratch/` (39.5 MB) stay on GitHub (over the cap).
+- **Salvage Union:** added the 5 Wreckers PNG stills. Reference copy: 114 files, 5.45 MB. Other repo parts stay on GitHub.
+- **DesertTempest:** the 8 webp maps live in the private repo `teretzdev/verdant-ai` @ `461b14a` / `convergence-arena` @ `e9db3f1`. Raw URLs return 404 and the shell has no GitHub token, so they stay remote for now.
+- **VerdantAI Armory:** the demo extras (`demo/bandit-base.*`, `demo/desert-tempest.*`) are in the private repo and were not pulled.
+- **Mecha Depot:** repository `teretzdev/mecha-depot-raid-handoff` has only the documents already copied (README + `PlayerPlatformAdapter.cs`); no other files to add.
+- **Thread-1 and base chat:** local-only files stay in their other chat folders; not fetched.

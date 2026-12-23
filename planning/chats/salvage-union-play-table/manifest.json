@@ -66,5 +66,10 @@
   ],
   "not_copied": [
     "shots/ (about 150 MB) and reference/ are LOCAL ONLY under another chat folder: /workspace/chats/ff48ccf4c9d8c66205049c35/. Not touched."
-  ]
+  ],
+  "large_files_added_dec_23": {
+    "added": "handoff/assets/real-wreckers-*.png (5 stills)",
+    "still_remote": "other repo parts (vendor/, files/, scripts, assets/, union-walker.zip)"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)"
 }

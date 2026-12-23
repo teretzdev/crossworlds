@@ -133,5 +133,10 @@
     "Drive zip total: 16,840,139 bytes, 243 entries / 201 files, SHA-256 verified. docs/reference/sablewake/ holds 126 files, 1,540,524 bytes (1.47 MB) plus README.md, selected to stay under the 2 MB rule.",
     "Zip vs GitHub differences: the zip carries older text copies (README 8,027 bytes, HANDOFF_CONVERSATION.md 13,059, data/sites.json 15,652, public/data/sites.json, worldsmith/plan.json 22,956) than GitHub main. The reference copy follows GitHub main for text/data; the chat export on GitHub matches our saved conversation.md.",
     "LOCAL ONLY in the original folder /workspace/chats/b23831e86f64296d9beac1ea/ (not present here): node_modules/, dist/, .git/, duplicate assets/fonts/, duplicate output/Sablewake.glb; these are build items or duplicates and are left out of the zip too."
-  ]
+  ],
+  "large_files_added_dec_23": {
+    "added": "public/models/Sablewake.glb; public/fonts/*.ttf; docs/maps remaining maps; docs/maps/worldsmith/02..07; output/view-*.png",
+    "still_remote": "item worldsmith-doc.json/completion.json, public/data/, package-lock.json"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)"
 }

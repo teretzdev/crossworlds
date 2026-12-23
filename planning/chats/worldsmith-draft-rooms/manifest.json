@@ -72,5 +72,10 @@
   "not_copied": [
     "The doc artifact summary /#artifact=01a2a034-300d-73cb-b994-0ab200affe2f: a chat artifact, not a repo file. Open it in the Freebuff chat that made it.",
     "The rest of the repo: Blender/Python scripts (arena, crawler, quarry, walker, town), assets/, big top-level README.md, SESSION-LOG.md, docs/, .gitignore, export.html, setup.sh."
-  ]
+  ],
+  "large_files_added_dec_23": {
+    "added": "worldsmith/maps/riverwatch-scrapring-klown-keep-run.png",
+    "still_remote": "shots/ (37 MB), scratch/ (39.5 MB)"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)"
 }

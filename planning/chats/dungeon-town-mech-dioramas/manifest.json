@@ -70,5 +70,10 @@
   "not_copied": [
     "LOCAL ONLY (untracked, from other work): C:/Users/Owner/.freebuff/worktrees/ac994398/81afbb59d13bc5b330627ebbc6d8b98a4e58ccabe8d1acff/files/HMS-Relentless-Book.pdf, HMS-Relentless-Map-Pack.pdf, hms-relentless.html, hms-relentless/, and hms_*.py. Not part of this chat; not touched.",
     "The live gallery site is deployed from a staged copy, not from the repo. https://dungeon-town-galleries-9p311o.freebuff.site/"
-  ]
+  ],
+  "large_files_added_dec_23": {
+    "added": "files/{crawler,walker,apc}-{hero,vtt}.png",
+    "still_remote": "remaining 9 PNG renders and 3 .blend files"
+  },
+  "copy_limit": "about 25 MB per chat (raised from 2 MB on Dec 23, 2026; decision row 18)"
 }
