@@ -66,6 +66,8 @@ Add `?zone=modern`, `?zone=scifi`, or `?zone=fantasy` to the URL to start in tha
 - `planning/12-build-plan.md` — what is built, what comes next, how to run.
 - `planning/18-merge-decisions.md` — what each merged chat adds and which value wins in a clash.
 - `planning/chats/README.md` — index of the chats being merged (`WS - …` and `1 - …`).
+- `planning/23-raid-basis.md` — the game basis: the raid loop, rules and build order.
+- `planning/27-raid-slice-handoff.md` — handoff for the first playable raid slice (not built yet).
 
 ## Notes
 

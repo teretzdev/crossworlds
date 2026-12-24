@@ -67,6 +67,14 @@ Add all models again, because `provider add` replaces the list. Use
   `oc/deepseek-v4.1-flash-free`, and `omg chat send` returned `READY`.
 - The earlier `nous` provider was removed because no key was set.
 
+## Checked on Dec 24, 2026
+
+- File edit test: chat `d510f8f0` on the default free model edited a scratch file
+  (`line two` -> `line two edited`). The chat asked yes/no for shell commands; file edits
+  ran without a prompt in `accept-edits` mode. `omg chat undo 11` put the file back.
+  The test chat was stopped before doing the raid task, so no raid code exists yet.
+  See `27-raid-slice-handoff.md`.
+
 ## After a restore
 
 Processes and home installs do not stay after an archive restore. Run these
