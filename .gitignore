@@ -1,4 +1,5 @@
 node_modules/
 dist/
+.ohmygame/
 .DS_Store
 *.local

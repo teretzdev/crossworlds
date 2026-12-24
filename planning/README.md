@@ -34,6 +34,8 @@ This folder holds the agreed design for a game with one town map and three layer
 | `22-data-shapes.md` | Milestone 1: rules moved to `src/game/`, save format `saveVersion: 1`, town life data shapes. |
 | `23-raid-basis.md` | Game basis: the Mecha Depot raid loop, rules, modes, locations, adapter; how all parts map into one game; build order; open questions. |
 | `24-resource-table.md` | Every pulled chat and resource: what it gives, links, what is in the repo, and what is known but not transferred. |
+| `25-attractions.md` | Proposed camp, town, and raid attractions. Not adopted, not built. |
+| `26-ai-setup.md` | OhMyGame + 9Router free models: what runs where, the free model list, checked results, restore steps. |
 | `chats/README.md` | Chat merge index (`WS - …` and `1 - …` chats), one folder per chat with reply, conversation, and manifest. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
 
