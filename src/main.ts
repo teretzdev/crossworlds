@@ -28,7 +28,7 @@ import {
   moneyLabel,
 } from './data/shops';
 import { KEY_HINTS, RANK_TITLES, getJobs, rankForJobs, type JobDef } from './data/jobs';
-import { GATE_POS, HINGE_STAND, KEY_PICKUPS, LANDMARK_POS, SPAWN, canStand, groundHeight } from './data/world';
+import { GATE_POS, HINGE_FRONT, HINGE_STAND, KEY_PICKUPS, LANDMARK_POS, SPAWN, canStand, groundHeight } from './data/world';
 import {
   CHANNEL_SECONDS,
   DOWNED_SECONDS,
@@ -37,6 +37,7 @@ import {
   HAZARD_RADIUS,
   KEY_RECHARGE_MINUTES,
   MAX_HEALTH,
+  DAY_MINUTES,
   dayNumber,
   formatDayClock,
   formatMMSS,
@@ -44,14 +45,17 @@ import {
   isDark,
   nextDusk,
   nextStormWindow,
+  timeOfDay,
 } from './game/clock';
 import { buildGateMarkers, buildKeyPickup, type GateMarkerSet, type KeyPickupVisual } from './scene/markers';
 import { buildZone, type ZoneWorld } from './scene/world';
 import { PlayerRig } from './scene/player';
 import { HALL_DIAL, HALL_DOORS, HALL_ORIGIN, HALL_START, INNER_DOOR, buildHingeHall, hallWalkable, hallWorld, type HallDoor } from './scene/hinge';
 import {
+  ALL_ROOMS,
   APPLAUSE_MAX,
   BACK_DOORS,
+  BRIDE_PROPS,
   CAPERS,
   CHARITY_COST,
   DIAL_MARKS,
@@ -61,30 +65,48 @@ import {
   LOCK_SOCKETS,
   LOCK_WINDOW_SECONDS,
   MAP_ORIGIN,
+  MONSTERS,
+  RAID_CLOSE_DAYS,
+  RAID_ORDERS,
+  RAID_ROUNDS,
+  RAID_SURGE_POINTS,
+  RAID_SURGES,
+  RAID_WIN_SUSPICION,
+  RAISE_BOOSTS,
+  ROOM_BLURB,
   ROOM_DOOR,
   ROOM_DOOR_INSIDE,
   ROOM_NAMES,
+  ROOM_ORIGIN,
+  ROOM_REACH,
   ROOM_START,
+  ROOM_STATION,
   SUSPICION_MAX,
   THEATRE_ORIGIN,
-  VAT_CHARGES,
-  VAT_MINUTES,
   applauseTitle,
   backDoorById,
   isLabRoom,
   mapRoomWalkable,
+  monsterById,
+  roomWalkable,
   roomWorld,
   suspicionTitle,
-  theatreWalkable,
   type BackDoorDef,
   type CaperJobDef,
   type CaperStage,
   type DialMark,
   type LabRoom,
+  type MonsterDef,
+  theatreWalkable,
+  type RaidOrderId,
+  type SideRoom,
 } from './data/lab';
-import { buildJobMarker, buildMapRoom, buildTheatre, type JobMarker, type MapRoomView } from './scene/lab';
+import { buildJobMarker, buildMapRoom, buildSideRooms, buildTheatre, type JobMarker, type MapRoomView } from './scene/lab';
 import { renderShop, type ShopJobVM, type ShopViewModel } from './ui/shop';
 import { renderHandoff, type HandoffViewModel } from './ui/handoff';
+import { drawMinimap } from './ui/minimap';
+import { isMuted, playSfx, toggleMute, unlockAudio } from './audio';
+import { openRelay, relayUrlFromPage, type RelayLink } from './net/relay';
 
 function el<T extends HTMLElement>(sel: string): T {
   const node = document.querySelector<T>(sel);
@@ -124,6 +146,10 @@ const partyEl = el<HTMLDivElement>('#party');
 const partyCount = el<HTMLSpanElement>('#partyCount');
 const labHud = el<HTMLDivElement>('#labHud');
 const applauseHint = el<HTMLSpanElement>('#applauseHint');
+const labOverlay = el<HTMLDivElement>('#labOverlay');
+const labCard = el<HTMLDivElement>('#labCard');
+const minimapEl = el<HTMLCanvasElement>('#minimap');
+const muteBtn = el<HTMLButtonElement>('#muteBtn');
 const loadingEl = document.querySelector<HTMLDivElement>('#loading');
 
 interface Stack {
@@ -184,9 +210,45 @@ const state = {
   lockLastZone: null as Zone | null,
   lockSolved: false,
   vatReadyAt: null as number | null,
+  vatMonster: 'stitched-colossus' as string, // monster recipe in Mother's vat
   colossus: false,
+  monsters: [] as string[], // storm-born monsters woken from the vat
+  // The eight side rooms (Nursery, Cloakroom, Bench, Reliquary, Root, Quiet Ward, Gallery, Stormworks).
+  squads: 2, // clone squads (max 3)
+  cover: '', // public face picked in the Cloakroom
+  bridePrep: { 'wedding-dress': false, 'church-bell': false, 'jail-door': false } as Record<string, boolean>,
+  laughCaper: -1, // caper index where the Gallery laugh was rehearsed
+  stormCaughtKey: '', // storm window already caught in the Stormworks
+  restedDay: 0, // day of the last rest in the Quiet Ward
+  // Caper loot flags (Capers 3-6).
+  dockhandImprint: false,
+  contract: false,
+  sableImprint: false,
+  brideProven: false,
+  anchors: 0,
+  civicSaint: false,
+  deepKeys: false,
+  civicToken: false,
+  frontClosedUntil: { modern: 0, scifi: 0, fantasy: 0 } as Record<Zone, number>,
+  // Lab panels (room directory, vat menu, Marrow Purse, Raid) and the Raid state.
+  labPanel: null as null | 'rooms' | 'vat' | 'raid' | 'purse',
+  raid: null as RaidState | null,
   log: [] as string[],
 };
+
+interface RaidState {
+  zone: Zone;
+  surge: number; // 0-based surge number
+  round: number; // 0-based round in the surge
+  surgePoints: number;
+  held: number; // surges held so far
+  usedColossus: boolean;
+  usedEncore: boolean;
+  usedApplause: boolean;
+  over: boolean;
+  won: boolean;
+  lastLine: string;
+}
 
 let uiDirty = true;
 
@@ -299,6 +361,11 @@ scene.add(mapRoom.group);
 const theatre = buildTheatre();
 theatre.group.visible = false;
 scene.add(theatre.group);
+const sideRooms = buildSideRooms();
+for (const key of Object.keys(sideRooms) as SideRoom[]) {
+  sideRooms[key].group.visible = false;
+  scene.add(sideRooms[key].group);
+}
 
 // Caper job markers in the town (one per caper job, in its layer skin).
 const jobMarkers: Array<{ caperIndex: number; marker: JobMarker; job: CaperJobDef }> = CAPERS.flatMap((caper, ci) =>
@@ -396,6 +463,7 @@ interface PeerInfo {
 
 const peers = new Map<string, PeerInfo>();
 let partyChannel: BroadcastChannel | null = null;
+let relay: RelayLink | null = null;
 let lastPartySig = '';
 let lastOwnGateId: string | null = null;
 
@@ -405,6 +473,7 @@ function postParty(msg: unknown): void {
   } catch {
     /* channel closed */
   }
+  relay?.send(msg);
 }
 
 function gateOther(g: GateDef): Zone {
@@ -425,7 +494,7 @@ function timedGateAtPlayer(): GateDef | null {
 }
 
 function sendPresence(reply = false): void {
-  if (!partyChannel) return;
+  if (!partyChannel && !relay) return;
   postParty({
     type: 'presence',
     from: clientId,
@@ -533,6 +602,30 @@ function onPartyMessage(ev: MessageEvent): void {
 }
 
 function initParty(): void {
+  // Real network play (step 8): if a relay URL is set, use the WebSocket relay instead of the local channel.
+  const relayUrl = relayUrlFromPage();
+  if (relayUrl) {
+    const link = openRelay(relayUrl, (data) => onPartyMessage({ data } as MessageEvent));
+    if (link) {
+      relay = link;
+      addLog(`Party link: WebSocket relay at ${relayUrl}. Open the same relay URL in another browser to join.`);
+    } else {
+      addLog('Party link: the relay URL is not valid. Falling back to the two-tab channel.');
+    }
+  }
+  if (relay) {
+    window.addEventListener('beforeunload', () => postParty({ type: 'bye', from: clientId }));
+    document.addEventListener('visibilitychange', () => sendPresence());
+    window.setInterval(() => {
+      if (prunePeers()) {
+        lastPartySig = '';
+        uiDirty = true;
+        if (state.handoffOpen) refreshHud();
+      }
+      sendPresence();
+    }, PRESENCE_MS);
+    return;
+  }
   if (typeof BroadcastChannel === 'undefined') {
     addLog('This browser has no BroadcastChannel. Two-tab hand-off is off.');
     return;
@@ -745,7 +838,9 @@ function refreshHud(): void {
         ? 'Hinge Hall · old Marrow Ironworks'
         : state.room === 'map'
           ? 'The Hinge lab · plot the next caper'
-          : "The Hinge lab · Mother's vat";
+          : state.room === 'theatre'
+            ? "The Hinge lab · Mother's vat"
+            : `The Hinge lab · ${ROOM_NAMES[state.room]}`;
     bannerTitle.textContent = roomTitle;
     bannerSub.textContent = state.room === 'hall' ? 'Hinge Hall · Doctor Marrow' : `The Hinge · ${ROOM_NAMES[state.room]}`;
   } else {
@@ -833,6 +928,7 @@ function showHingeSpace(): void {
   hinge.group.visible = state.room === 'hall';
   mapRoom.group.visible = state.room === 'map';
   theatre.group.visible = state.room === 'theatre';
+  for (const key of Object.keys(sideRooms) as SideRoom[]) sideRooms[key].group.visible = state.room === key;
   for (const z of ZONE_ORDER) zoneWorlds[z].group.visible = false;
 }
 
@@ -845,6 +941,7 @@ function applyZone(zone: Zone): void {
   hinge.group.visible = false;
   mapRoom.group.visible = false;
   theatre.group.visible = false;
+  for (const key of Object.keys(sideRooms) as SideRoom[]) sideRooms[key].group.visible = false;
   for (const z of ZONE_ORDER) zoneWorlds[z].group.visible = z === zone;
   const a = zoneWorlds[zone].atmosphere;
   applySky(zone, isDark(state.elapsed));
@@ -873,13 +970,16 @@ const INNER_DOOR_INSIDE = hallWorld(INNER_DOOR.insideLx, INNER_DOOR.insideLz);
 const BACK_DOOR_LOCAL = { lx: -5.91, lz: -5.91, insideLx: -4.2, insideLz: -4.2 };
 const BACK_DOOR_WORLD = hallWorld(BACK_DOOR_LOCAL.lx, BACK_DOOR_LOCAL.lz);
 const BACK_DOOR_INSIDE = hallWorld(BACK_DOOR_LOCAL.insideLx, BACK_DOOR_LOCAL.insideLz);
-const ROOM_DOOR_WORLD: Record<LabRoom, { door: { x: number; z: number }; inside: { x: number; z: number } }> = {
-  map: { door: roomWorld('map', ROOM_DOOR.lx, ROOM_DOOR.lz), inside: roomWorld('map', ROOM_DOOR_INSIDE.lx, ROOM_DOOR_INSIDE.lz) },
-  theatre: {
-    door: roomWorld('theatre', ROOM_DOOR.lx, ROOM_DOOR.lz),
-    inside: roomWorld('theatre', ROOM_DOOR_INSIDE.lx, ROOM_DOOR_INSIDE.lz),
-  },
-};
+const ROOM_DOOR_WORLD = Object.fromEntries(
+  ALL_ROOMS.map((room) => [
+    room,
+    { door: roomWorld(room, ROOM_DOOR.lx, ROOM_DOOR.lz), inside: roomWorld(room, ROOM_DOOR_INSIDE.lx, ROOM_DOOR_INSIDE.lz) },
+  ]),
+) as Record<LabRoom, { door: { x: number; z: number }; inside: { x: number; z: number } }>;
+// Where the working station of each lab room stands in world units.
+const STATION_WORLD = Object.fromEntries(
+  ALL_ROOMS.map((room) => [room, roomWorld(room, ROOM_STATION[room].lx, ROOM_STATION[room].lz)]),
+) as Record<LabRoom, { x: number; z: number }>;
 
 function nearHallDoor(maxDist = 3.2): HallDoor | null {
   let best: HallDoor | null = null;
@@ -1004,12 +1104,23 @@ function placeInHingeRoom(lp: { x: number; z: number }, camYaw: number): void {
     player.camPitch = 0.4;
     player.camDist = 7.4;
     wp = roomWorld('map', lp.x, lp.z);
-  } else {
+  } else if (room === 'theatre') {
     player.setCollision(theatreWalkable, () => 0);
     player.setCameraClamp(clampTheatreCamera);
     player.camPitch = 0.42;
     player.camDist = 8.4;
     wp = roomWorld('theatre', lp.x, lp.z);
+  } else {
+    const o = ROOM_ORIGIN[room];
+    player.setCollision((x, z) => roomWalkable(room, x, z), () => 0);
+    player.setCameraClamp((p) => {
+      p.x = o.x + THREE.MathUtils.clamp(p.x - o.x, -5.4, 5.4);
+      p.z = o.z + THREE.MathUtils.clamp(p.z - o.z, -3.6, 8.0);
+      p.y = Math.min(p.y, 6.0);
+    });
+    player.camPitch = 0.42;
+    player.camDist = 8.0;
+    wp = roomWorld(room, lp.x, lp.z);
   }
   player.placeAt(wp.x, wp.z);
   player.camYaw = camYaw;
@@ -1048,16 +1159,15 @@ function enterHinge(fromZone?: Zone): void {
 }
 
 function enterRoom(room: LabRoom): void {
-  if (state.dialMark !== room) return;
+  if (!isLabRoom(room)) return;
+  if (state.dialMark !== room) setDialMark(room);
   state.inHinge = true;
   state.room = room;
   closeShop();
+  closeLabPanel();
   placeInHingeRoom(ROOM_START, 0);
-  addLog(
-    room === 'map'
-      ? 'Map Room: the town model turns under the lamp. Stand at the table and press E to plan the caper.'
-      : "Theatre: Mother's vat hums on the dais. Six Chorus vats line the east wall.",
-  );
+  addLog(ROOM_BLURB[room]);
+  playSfx('door');
   refreshHud();
 }
 
@@ -1256,7 +1366,7 @@ function jobsDoneCount(): number {
 function caperAllDone(): boolean {
   return currentCaper().jobs.every((j) => state.caperJobs[j.zone]);
 }
-// What the next caper still needs before it can start (Caper 2: jammer parts and a filled Night Jar).
+// What the next caper still needs before it can start (gates set by the earlier capers).
 function nextCaperBlockReason(): string | null {
   const next = nextCaper();
   if (!next) return null;
@@ -1265,12 +1375,34 @@ function nextCaperBlockReason(): string | null {
     if (!state.bag.some((s) => s.id === 'copper-wire' && s.qty > 0)) return 'needs copper wire (Modern shop, $10) for the jammer';
     if (state.jars < 1) return 'needs 1 storm charge in a jar to fill the Night Jar';
   }
+  if (next.id === 'iron-bride') {
+    if (!state.monsters.includes('iron-bride')) {
+      return 'needs the Iron Bride awake (Theatre vat): wedding dress, church bell, jail door (prep each on the Bench) + 2 storm charges';
+    }
+  }
+  if (next.id === 'ghost-ward-nine') {
+    if (!state.jammer) return 'needs the Null Choir jammer from Caper 2';
+    if (!state.brideProven) return 'needs the Iron Bride proven in Caper 3';
+  }
+  if (next.id === 'patron-saint') {
+    if (!state.lockSolved) return 'needs the Room Dial Lock open';
+    if (state.jars < 2 && state.monsters.length === 0) return 'needs 2 storm charges or a monster ready';
+  }
+  if (next.id === 'three-faced-trial') {
+    if (state.anchors < 3) return 'needs the three Anchors from Caper 5';
+    if (!state.contract) return 'needs the Reclamation contract and data core from Caper 4';
+  }
   return null;
 }
 
 const MAP_TABLE = { x: MAP_ORIGIN.x, z: MAP_ORIGIN.z };
 const VAT_WORLD = roomWorld('theatre', 0, -6.3);
 
+function nearStation(): boolean {
+  if (state.room === 'hall') return false;
+  const p = STATION_WORLD[state.room];
+  return Math.hypot(player.x - p.x, player.z - p.z) <= ROOM_REACH;
+}
 function nearMapTable(): boolean {
   return state.room === 'map' && Math.hypot(player.x - MAP_TABLE.x, player.z - MAP_TABLE.z) <= 4.2;
 }
@@ -1278,17 +1410,20 @@ function nearVat(): boolean {
   return state.room === 'theatre' && Math.hypot(player.x - VAT_WORLD.x, player.z - VAT_WORLD.z) <= 3.6;
 }
 
-// Suspicion (planning/13-evil-lab.md): one track per layer, 0-6.
+// Suspicion (planning/13-evil-lab.md): one track per layer, 0-6. Civic Saint (Caper 6) caps it at 2.
+function suspicionCap(): number {
+  return state.civicSaint ? 2 : SUSPICION_MAX;
+}
 function addSuspicion(zone: Zone, delta: number, reason: string): void {
   const before = state.suspicion[zone];
-  const after = Math.max(0, Math.min(SUSPICION_MAX, before + delta));
+  const after = Math.max(0, Math.min(suspicionCap(), before + delta));
   if (after === before) return;
   state.suspicion[zone] = after;
   addLog(`Suspicion ${PALETTES[zone].title} ${before} → ${after} (${suspicionTitle(after)}): ${reason}.`);
-  if (after >= SUSPICION_MAX && before < SUSPICION_MAX) {
-    addLog(
-      `RAID! Suspicion in ${PALETTES[zone].title} reached ${SUSPICION_MAX}. The Raid on Marrow House starts in this layer (prompt 14). Win: Suspicion drops to 2. Lose: the front closes for 2 game days.`,
-    );
+  if (after >= SUSPICION_MAX && before < SUSPICION_MAX && !state.raid) {
+    addLog(`RAID! Suspicion in ${PALETTES[zone].title} reached ${SUSPICION_MAX}. The Raid on Marrow House starts (prompt 14).`);
+    playSfx('raid');
+    startRaid(zone);
   }
 }
 
@@ -1373,11 +1508,12 @@ function finishCaper(): void {
   if (c.id === 'borrowed-thunder') {
     state.jars = Math.min(JAR_CAP, state.jars + c.charges);
     state.voucher = true;
+    state.dockhandImprint = true;
     if (!state.backDoors.includes('Docks')) state.backDoors.push('Docks');
     if (!state.backDoorTag) state.backDoorTag = 'Docks';
     setDialMark('scifi');
     addLog(
-      `${c.title} is done! The storm jars catch ${c.charges} charges (${state.jars} / ${JAR_CAP}). +${c.finishApplause} Applause. Kestrel static voucher kept for the next caper's jammer. The Room Dial spins to ${PALETTES.scifi.title}. Take ${VAT_CHARGES} charges to the Theatre.`,
+      `${c.title} is done! The storm jars catch ${c.charges} charges (${state.jars} / ${JAR_CAP}). +${c.finishApplause} Applause. Kestrel static voucher and a drowned dockhand's imprint kept. The Room Dial spins to ${PALETTES.scifi.title}. Take storm charges to the Theatre.`,
     );
   } else if (c.id === 'family-recipe') {
     state.tonicRecipe = true;
@@ -1388,7 +1524,47 @@ function finishCaper(): void {
     addLog(
       `${c.title} is done! Loot: the Marrow Tonic recipe, ${TONIC_BATCH} tonic bottles (sell for ${TONIC_PRICE} local money each in any shop), the three-part Kestrel patent, and the Glasshouse Shed and Market Cellar back doors.${c.finishApplause ? ` +${c.finishApplause} Applause.` : ''}`,
     );
+  } else if (c.id === 'iron-bride') {
+    state.brideProven = true;
+    state.currencies.modern += 100;
+    state.currencies.scifi += 100;
+    state.currencies.fantasy += 100;
+    if (!state.backDoors.includes('Vault Tunnel')) state.backDoors.push('Vault Tunnel');
+    if (!state.bag.some((s) => s.id === 'keycard')) addItem('keycard');
+    addLog(
+      `${c.title} is done! The three vaults are empty: +100 in each currency, the Vault Tunnel back door, a Modern key card, and the imprints of the Kestrel heir and the guild clerk. The Kestrel heir hires Marrow House for the reception. The Iron Bride is a proven star.`,
+    );
+  } else if (c.id === 'ghost-ward-nine') {
+    state.contract = true;
+    state.sableImprint = true;
+    if (!state.backDoors.includes('Tower Lift')) state.backDoors.push('Tower Lift');
+    addLog(
+      `${c.title} is done! Loot: the Tower Lift back door, Director Sable's imprint, and the Reclamation contract (Ward Nine and the clone supply are yours). The Null Choir jammer is now reliable.`,
+    );
+  } else if (c.id === 'patron-saint') {
+    state.anchors = 3;
+    state.jars = Math.min(JAR_CAP, state.jars + c.charges);
+    if (!state.backDoors.includes('Harbor Lamp Room')) state.backDoors.push('Harbor Lamp Room');
+    if (!state.backDoors.includes('Undercroft Chapel')) state.backDoors.push('Undercroft Chapel');
+    for (const z of ZONE_ORDER) addSuspicion(z, -1, 'the three-colour miracle at Harbor Light');
+    addLog(
+      `${c.title} is done! Loot: the three Anchors (Modern prism, Sci-fi crystal, Fantasy rune glass), the Harbor Lamp Room and Undercroft Chapel back doors, a storm charge (+${c.charges}), and -1 Suspicion in all three layers. The chapel bell hums the First Bell note.`,
+    );
+  } else if (c.id === 'three-faced-trial') {
+    state.civicSaint = true;
+    state.deepKeys = true;
+    for (const z of ZONE_ORDER) {
+      const before = state.suspicion[z];
+      state.suspicion[z] = 0;
+      if (before > 0) addLog(`The verdicts read "Not guilty. A saint indeed." Suspicion in ${PALETTES[z].title} falls ${before} → 0.`);
+    }
+    state.applause = APPLAUSE_MAX;
+    addLog(
+      `${c.title} is done! The Doctor is the Civic Saint in all three layers: Suspicion 0 (it can rise again only to 2), the keys to the Crossing through B12, and Applause permanent at ${APPLAUSE_MAX}. Ring the First Bell with the three Anchors to start the second Overlap.`,
+    );
   }
+  playSfx('caperDone');
+  playSfx('laugh');
 }
 
 function doCaperJob(job: CaperJobDef): void {
@@ -1409,36 +1585,80 @@ function doCaperJob(job: CaperJobDef): void {
   if (job.applause > 0 && state.suspicion[job.zone] >= 4) {
     addSuspicion(job.zone, 1, 'loud caper (public scene) in a layer at Warrant talk');
   }
+  playSfx('job');
+  if (currentCaper().id === 'iron-bride') playSfx('bride');
+  if (currentCaper().id === 'ghost-ward-nine') playSfx('ghost');
+  if (currentCaper().id === 'patron-saint') playSfx('bell');
   if (caperAllDone()) finishCaper();
   refreshHud();
 }
 
-// Mother's vat: two storm charges and 12 game minutes wake the Stitched Colossus.
-type VatState = 'idle' | 'busy' | 'ready' | 'born';
+// Mother's vat: pick a storm-born monster recipe, pour its charges, and wait 12 game minutes.
+type VatState = 'idle' | 'busy' | 'ready';
 function vatState(): VatState {
-  if (state.colossus) return 'born';
   if (state.vatReadyAt === null) return 'idle';
   return state.vatReadyAt > state.elapsed ? 'busy' : 'ready';
 }
-
+function monsterMissing(m: MonsterDef): string[] {
+  const miss: string[] = [];
+  for (const id of m.items) if (!state.bag.some((s) => s.id === id && s.qty > 0)) miss.push(ITEM_BY_ID[id]?.name ?? id);
+  for (const id of m.prepped ?? []) if (!state.bridePrep[id]) miss.push(`${ITEM_BY_ID[id]?.name ?? id} (prep it on the Bench)`);
+  if (m.needFlag === 'nightJar' && !state.nightJar) miss.push(m.needLine ?? 'a filled Night Jar');
+  if (m.needFlag === 'dockhandImprint' && !state.dockhandImprint) miss.push(m.needLine ?? "a drowned dockhand's imprint");
+  if (m.needFlag === 'muscleClone' && state.squads < 1) miss.push(m.needLine ?? 'a Muscle clone');
+  if (m.needFlag === 'contract' && !state.contract) miss.push(m.needLine ?? 'a Kestrel data core');
+  if (state.jars < m.charges) miss.push(`${m.charges} storm charges (you have ${state.jars})`);
+  return miss;
+}
+function brewMonster(id: string): void {
+  const m = monsterById(id);
+  if (vatState() !== 'idle') {
+    addLog(`Mother's vat is busy with ${monsterById(state.vatMonster).name}. Wait for it to finish or wake it first.`);
+    playSfx('wrong');
+    refreshHud();
+    return;
+  }
+  if (state.monsters.includes(m.id)) {
+    addLog(`${m.name} is already awake. Each monster is one of a kind.`);
+    refreshHud();
+    return;
+  }
+  const miss = monsterMissing(m);
+  if (miss.length > 0) {
+    addLog(`Cannot brew ${m.name}: needs ${miss.join(', ')}.`);
+    playSfx('wrong');
+    closeLabPanel();
+    refreshHud();
+    return;
+  }
+  for (const it of m.items) removeItem(it);
+  if (m.needFlag === 'nightJar') state.nightJar = false;
+  state.jars -= m.charges;
+  state.vatMonster = m.id;
+  state.vatReadyAt = state.elapsed + m.minutes;
+  closeLabPanel();
+  addLog(
+    `You pour ${m.charges} storm charges into Mother's vat. ${m.name} will be ready in ${m.minutes} game minutes (at ${formatDayClock(state.vatReadyAt)}).`,
+  );
+  playSfx('vat');
+  refreshHud();
+}
 function useVat(): void {
   const st = vatState();
-  if (st === 'born') {
-    addLog('The Stitched Colossus is awake and stands before the dais.');
-  } else if (st === 'busy') {
-    addLog(`Mother's vat is still brewing. Ready in ${formatMMSS(state.vatReadyAt! - state.elapsed)}.`);
+  if (st === 'busy') {
+    addLog(`Mother's vat is still brewing ${monsterById(state.vatMonster).name}. Ready in ${formatMMSS(state.vatReadyAt! - state.elapsed)}.`);
   } else if (st === 'ready') {
-    state.colossus = true;
+    const m = monsterById(state.vatMonster);
+    if (!state.monsters.includes(m.id)) state.monsters.push(m.id);
+    if (m.id === 'stitched-colossus') state.colossus = true;
+    state.vatReadyAt = null; // the vat is free for the next recipe; the woken monster stays on stage
     state.applause = Math.min(APPLAUSE_MAX, state.applause + 1);
-    addLog("You wake the Stitched Colossus! It steps out of Mother's vat. +1 Applause.");
-  } else if (state.jars < VAT_CHARGES) {
-    addLog(`Mother's vat needs ${VAT_CHARGES} storm charges (you have ${state.jars} / ${JAR_CAP}). Finish ${currentCaper().title} first.`);
+    addLog(`You wake ${m.name}! ${m.epithet} Steps out of Mother's vat. Talent: ${m.talent} Flaw: ${m.flaw} (+1 Applause)`);
+    playSfx('wake');
+    playSfx('laugh');
   } else {
-    state.jars -= VAT_CHARGES;
-    state.vatReadyAt = state.elapsed + VAT_MINUTES;
-    addLog(
-      `You pour ${VAT_CHARGES} storm charges into Mother's vat. The Stitched Colossus will be ready in ${VAT_MINUTES} game minutes (at ${formatDayClock(state.vatReadyAt)}).`,
-    );
+    openLabPanel('vat');
+    return;
   }
   refreshHud();
 }
@@ -1451,24 +1671,441 @@ function tablePrompt(): string {
   if (next) {
     const block = nextCaperBlockReason();
     if (block) return `Next: ${next.title} — ${block}`;
-    return `E — Plan Caper ${state.caperIndex + 2}: ${next.title} (build the jammer, fill the Night Jar)`;
+    return `E — Plan Caper ${state.caperIndex + 2}: ${next.title}`;
   }
   return `${c.title} is done — all planned capers are complete`;
 }
 
 function vatPrompt(): string {
   const st = vatState();
-  if (st === 'born') return 'The Stitched Colossus is awake';
-  if (st === 'busy') return `Mother's vat is brewing — Stitched Colossus ready in ${formatMMSS(state.vatReadyAt! - state.elapsed)}`;
-  if (st === 'ready') return 'E — Wake the Stitched Colossus';
-  if (state.jars < VAT_CHARGES) return `Mother's vat needs ${VAT_CHARGES} storm charges (you have ${state.jars} / ${JAR_CAP})`;
-  return `E — Pour ${VAT_CHARGES} storm charges into Mother's vat (${VAT_MINUTES} min)`;
+  const m = monsterById(state.vatMonster);
+  if (st === 'busy') return `Mother's vat is brewing — ${m.name} ready in ${formatMMSS(state.vatReadyAt! - state.elapsed)}`;
+  if (st === 'ready') return `E — Wake ${m.name}`;
+  if (state.monsters.includes(m.id)) return `${m.name} is awake — E — Choose another recipe`;
+  return `E — Choose a monster for Mother's vat (${state.jars} / ${JAR_CAP} charges)`;
 }
+
+// ----- The eight side rooms: their prompts and E actions -----
+const COVER_ORDER = ['', 'orderly', 'tech', 'brother'];
+function coverName(id: string): string {
+  return id === 'orderly'
+    ? 'Modern orderly coat'
+    : id === 'tech'
+      ? 'Sci-fi coverall'
+      : id === 'brother'
+        ? 'Fantasy white hood'
+        : 'no cover';
+}
+// The storm windows are Fantasy 34:00-40:00, Sci-fi 40:00-46:00, Modern 46:00-52:00 (planning/13).
+function currentStormOpen(): Zone | null {
+  const t = timeOfDay(state.elapsed);
+  if (t >= 34 && t < 40) return 'fantasy';
+  if (t >= 40 && t < 46) return 'scifi';
+  if (t >= 46 && t < 52) return 'modern';
+  return null;
+}
+function sideRoomPrompt(): string {
+  switch (state.room) {
+    case 'gallery':
+      if (state.applause >= APPLAUSE_MAX) return 'Gallery: the Applause meter is full — The Marrow Laugh';
+      if (state.laughCaper === state.caperIndex) return 'Gallery: the laugh is already rehearsed for this caper';
+      return 'E — Rehearse the laugh at the gramophone (+1 Applause, once per caper)';
+    case 'stormworks': {
+      const open = currentStormOpen();
+      if (!open) return `Stormworks: no storm window — next one at ${formatDayClock(nextStormWindow(state.elapsed))}`;
+      if (state.jars >= JAR_CAP) return `Stormworks: jars full (${JAR_CAP} / ${JAR_CAP})`;
+      if (state.stormCaughtKey === `d${dayNumber(state.elapsed)}`) return 'Stormworks: the rods already caught this storm';
+      return `E — Catch a storm charge (${PALETTES[open].title} storm window is open)`;
+    }
+    case 'nursery':
+      return state.squads >= 3
+        ? `Nursery: roster full (${state.squads} squads, 9 clones)`
+        : `E — Grow a clone squad (1 storm charge · ${state.squads} / 3 squads)`;
+    case 'cloakroom':
+      return `Cloakroom: cover is ${coverName(state.cover)} — E — Change cover`;
+    case 'bench': {
+      const ready = BRIDE_PROPS.filter((id) => state.bridePrep[id]).length;
+      return `Bench: Iron Bride props prepped ${ready} / 3 — E — Prep a prop (dress, bell, jail door)`;
+    }
+    case 'reliquary':
+      return `E — Marrow Purse (change $ / chips / crowns 1:1, no fee) · First Bell: ${state.civicSaint ? 'ready for the endgame' : 'cracked, quiet'}`;
+    case 'root':
+      return state.lockSolved
+        ? 'E — Take the sewer boat to the Undercroft (deep passage open)'
+        : 'The Root: the stair to the Undercroft is sealed until the Dial Lock opens';
+    case 'quiet':
+      return state.restedDay === dayNumber(state.elapsed)
+        ? 'Quiet Ward: the Doctor already rested today'
+        : 'E — Rest in the Quiet Ward (heal to 100)';
+    default:
+      return 'Press E at the station.';
+  }
+}
+function useStation(): void {
+  switch (state.room) {
+    case 'gallery': {
+      if (state.applause >= APPLAUSE_MAX) {
+        addLog('The Applause meter is full: The Marrow Laugh.');
+        break;
+      }
+      if (state.laughCaper === state.caperIndex) {
+        addLog('The Gallery chorus already rehearsed this laugh for this caper. Save it for the stage.');
+        break;
+      }
+      state.laughCaper = state.caperIndex;
+      state.applause = Math.min(APPLAUSE_MAX, state.applause + 1);
+      addLog(`You rehearse the laugh at the gramophone. The Gallery clones clap on cue. +1 Applause (${state.applause} / ${APPLAUSE_MAX}: ${applauseTitle(state.applause)}).`);
+      playSfx('laugh');
+      break;
+    }
+    case 'stormworks': {
+      const open = currentStormOpen();
+      if (!open) {
+        addLog(`Stormworks: no storm window is open. The next one starts at ${formatDayClock(nextStormWindow(state.elapsed))}.`);
+        playSfx('wrong');
+        break;
+      }
+      if (state.jars >= JAR_CAP) {
+        addLog(`Stormworks: storm jars are full (${JAR_CAP} / ${JAR_CAP}).`);
+        break;
+      }
+      const key = `d${dayNumber(state.elapsed)}`;
+      if (state.stormCaughtKey === key) {
+        addLog('Stormworks: the rods already caught the charge from this storm.');
+        break;
+      }
+      state.stormCaughtKey = key;
+      state.jars += 1;
+      addLog(`You stand at the brass rods in the ${PALETTES[open].title} storm window. A storm charge fills a jar (${state.jars} / ${JAR_CAP}).`);
+      playSfx('key');
+      break;
+    }
+    case 'nursery': {
+      if (state.squads >= 3) {
+        addLog('Nursery: the roster is full, 3 squads (9 clones).');
+        break;
+      }
+      if (state.jars < 1) {
+        addLog('Nursery: a new squad needs 1 storm charge for the batch vat.');
+        playSfx('wrong');
+        break;
+      }
+      state.jars -= 1;
+      state.squads += 1;
+      addLog(`The Nursery vat wakes a new squad of 3 clones. Roster: ${state.squads} squads (${state.squads * 3} clones).`);
+      playSfx('vat');
+      break;
+    }
+    case 'cloakroom': {
+      state.cover = COVER_ORDER[(COVER_ORDER.indexOf(state.cover) + 1) % COVER_ORDER.length];
+      addLog(state.cover ? `Cloakroom: cover set to the ${coverName(state.cover)}.` : 'Cloakroom: cover cleared.');
+      playSfx('ui');
+      break;
+    }
+    case 'bench': {
+      let did = '';
+      for (const id of BRIDE_PROPS) {
+        if (state.bridePrep[id]) continue;
+        if (!state.bag.some((s) => s.id === id && s.qty > 0)) continue;
+        removeItem(id);
+        state.bridePrep[id] = true;
+        did = ITEM_BY_ID[id]?.name ?? id;
+        break;
+      }
+      if (did) {
+        const ready = BRIDE_PROPS.filter((id) => state.bridePrep[id]).length;
+        addLog(`Bench: 1 game minute of prep on the ${did}. Iron Bride props ready: ${ready} / 3.`);
+        playSfx('key');
+      } else {
+        addLog('Bench: no Iron Bride prop in the bag. Buy the wedding dress ($20, Modern), church bell (20 crowns, Fantasy), and jail door (20 chips, Sci-fi).');
+        playSfx('wrong');
+      }
+      break;
+    }
+    case 'reliquary':
+      openLabPanel('purse');
+      return;
+    case 'root': {
+      if (!state.lockSolved) {
+        addLog('The Root: the hidden stair to the Undercroft is sealed until the Room Dial Lock opens.');
+        playSfx('wrong');
+        break;
+      }
+      const bd = backDoorById('undercroft-chapel')!;
+      const layer = state.dialZone;
+      applyZone(layer);
+      player.camPitch = 0.5;
+      player.camDist = 12.5;
+      player.camYaw = 0;
+      player.placeAt(bd.x, bd.z);
+      addLog(`You take the sewer boat and the hidden stair through the deep passage to the Undercroft in ${PALETTES[layer].title}.`);
+      playSfx('door');
+      break;
+    }
+    case 'quiet': {
+      const day = dayNumber(state.elapsed);
+      if (state.restedDay === day) {
+        addLog('Quiet Ward: the Doctor already rested today.');
+        break;
+      }
+      state.restedDay = day;
+      state.health = MAX_HEALTH;
+      state.downed = null;
+      addLog('Quiet Ward: the Doctor rests on a white iron bed. Health restored to 100.');
+      playSfx('bell');
+      break;
+    }
+    default:
+      break;
+  }
+  refreshHud();
+}
+
+// ----- Lab panels (room directory, vat menu, Marrow Purse) and the Raid on Marrow House -----
+function esc(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+}
+const PURSE_AMOUNT = 50;
+function purseChange(from: Zone, to: Zone): void {
+  if (from === to || state.currencies[from] < PURSE_AMOUNT) {
+    addLog(`Marrow Purse: ${PALETTES[from].title} needs ${PURSE_AMOUNT} ${SHOPS[from].unit} to change.`);
+    playSfx('wrong');
+    return;
+  }
+  state.currencies[from] -= PURSE_AMOUNT;
+  state.currencies[to] += PURSE_AMOUNT;
+  addLog(`Marrow Purse: changed ${PURSE_AMOUNT} ${SHOPS[from].unit} → ${PURSE_AMOUNT} ${SHOPS[to].unit} with no fee.`);
+  refreshHud();
+}
+function openLabPanel(kind: 'rooms' | 'vat' | 'raid' | 'purse'): void {
+  state.labPanel = kind;
+  labOverlay.classList.remove('hidden');
+  renderLabPanel();
+}
+function closeLabPanel(force = false): void {
+  if (state.labPanel === 'raid' && state.raid && !state.raid.over && !force) return;
+  state.labPanel = null;
+  labOverlay.classList.add('hidden');
+}
+function raidOrderPoints(id: RaidOrderId): number {
+  if (id === 'hold') return 1 + (state.monsters.includes('stitched-colossus') ? 1 : 0);
+  if (id === 'alarm') return 1 + (state.cover ? 1 : 0);
+  return 1 + (state.squads >= 3 ? 1 : 0);
+}
+function startRaid(zone: Zone): void {
+  state.raid = {
+    zone,
+    surge: 0,
+    round: 0,
+    surgePoints: 0,
+    held: 0,
+    usedColossus: false,
+    usedEncore: false,
+    usedApplause: false,
+    over: false,
+    won: false,
+    lastLine: `The Raid on Marrow House begins in ${PALETTES[zone].title}. Hold ${RAID_SURGES} storm surges, ${RAID_ROUNDS} rounds each. Each round give a clone crew one order.`,
+  };
+  openLabPanel('raid');
+}
+function raidResolveSurge(): void {
+  const r = state.raid!;
+  const held = r.surgePoints >= RAID_SURGE_POINTS;
+  if (held) r.held += 1;
+  r.lastLine += held ? ` Surge ${r.surge + 1} held!` : ` Surge ${r.surge + 1} broke.`;
+  r.surge += 1;
+  r.round = 0;
+  r.surgePoints = 0;
+  r.usedApplause = false;
+  addLog(`Raid: surge ${r.surge} ${held ? 'held' : 'broke'} (${r.held} of ${r.surge} held so far).`);
+  if (r.surge >= RAID_SURGES) finishRaid();
+}
+function finishRaid(): void {
+  const r = state.raid!;
+  r.over = true;
+  r.won = r.held >= 2;
+  const zone = r.zone;
+  if (r.won) {
+    const before = state.suspicion[zone];
+    state.suspicion[zone] = Math.min(before, RAID_WIN_SUSPICION);
+    addLog(`The Raid on Marrow House is repelled (${r.held} of ${RAID_SURGES} surges held)! Suspicion in ${PALETTES[zone].title} drops ${before} → ${state.suspicion[zone]}.`);
+    if (state.applause >= APPLAUSE_MAX) {
+      state.civicToken = true;
+      addLog('The Doctor takes a bow at maximum Applause. The Civic Saint token is yours: it lowers Suspicion by 2 in one layer, or makes a civic ally overlook one outrage.');
+    }
+    playSfx('raidWin');
+    playSfx('laugh');
+    r.lastLine = `Raid repelled! ${r.held} of ${RAID_SURGES} surges held. Suspicion in ${PALETTES[zone].title} drops to ${state.suspicion[zone]}.`;
+  } else {
+    state.frontClosedUntil[zone] = state.elapsed + RAID_CLOSE_DAYS * DAY_MINUTES;
+    state.suspicion[zone] = 4;
+    addLog(
+      `The Raid wins (${r.held} of ${RAID_SURGES} surges held). The ${PALETTES[zone].title} front is closed for ${RAID_CLOSE_DAYS} game days (reopens on day ${dayNumber(state.frontClosedUntil[zone])} at ${formatDayClock(state.frontClosedUntil[zone])}). Suspicion is 4.`,
+    );
+    playSfx('raidLose');
+    r.lastLine = `Raid lost. ${r.held} of ${RAID_SURGES} surges held. The ${PALETTES[zone].title} front is closed for ${RAID_CLOSE_DAYS} game days.`;
+  }
+}
+function raidOrder(id: RaidOrderId): void {
+  const r = state.raid;
+  if (!r || r.over) return;
+  const o = RAID_ORDERS.find((x) => x.id === id);
+  if (!o) return;
+  const pts = raidOrderPoints(id);
+  r.surgePoints += pts;
+  r.lastLine = `${o.name}: +${pts} point${pts === 1 ? '' : 's'} (surge ${r.surge + 1}, ${r.surgePoints} / ${RAID_SURGE_POINTS}).`;
+  addLog(`Raid surge ${r.surge + 1}, round ${r.round + 1}: ${r.lastLine}`);
+  playSfx('ui');
+  r.round += 1;
+  if (r.round >= RAID_ROUNDS) raidResolveSurge();
+  renderLabPanel();
+  refreshHud();
+}
+function raidBoost(id: 'colossus' | 'encore' | 'applause'): void {
+  const r = state.raid;
+  if (!r || r.over) return;
+  if (id === 'colossus') {
+    if (r.usedColossus || !state.monsters.includes('stitched-colossus')) {
+      addLog('The Colossus cannot be sent: he is not awake or was already sent.');
+      playSfx('wrong');
+      return;
+    }
+    r.usedColossus = true;
+    r.surgePoints += 1;
+    r.lastLine = `The Stitched Colossus blocks the door. +1 point (${r.surgePoints} / ${RAID_SURGE_POINTS}).`;
+    playSfx('wake');
+  } else if (id === 'encore') {
+    if (r.usedEncore) {
+      addLog('The Encore trap already fired in this raid.');
+      playSfx('wrong');
+      return;
+    }
+    r.usedEncore = true;
+    r.surgePoints += 2;
+    r.lastLine = `The Encore trap claps and stuns the intruders. +2 points (${r.surgePoints} / ${RAID_SURGE_POINTS}).`;
+    playSfx('laugh');
+  } else {
+    if (r.usedApplause) {
+      addLog('Applause already spent in this surge.');
+      playSfx('wrong');
+      return;
+    }
+    if (state.applause < 1) {
+      addLog('No Applause to spend.');
+      playSfx('wrong');
+      return;
+    }
+    state.applause -= 1;
+    r.usedApplause = true;
+    r.surgePoints += 1;
+    r.lastLine = `The Doctor spends 1 Applause. +1 point (${r.surgePoints} / ${RAID_SURGE_POINTS}).`;
+    playSfx('laugh');
+  }
+  addLog(`Raid surge ${r.surge + 1}: ${r.lastLine}`);
+  renderLabPanel();
+  refreshHud();
+}
+function raidHtml(): string {
+  const r = state.raid;
+  if (!r) return '';
+  const z = r.zone;
+  const pips = Array.from({ length: RAID_SURGE_POINTS }, (_, i) => `<i class="pip${i < r.surgePoints ? ' on' : ''}"></i>`).join('');
+  const orders = RAID_ORDERS.map(
+    (o) =>
+      `<button class="lab-choice" data-act="raid-order" data-id="${o.id}" ${r.over ? 'disabled' : ''}><strong>${esc(o.name)}</strong><span>${esc(o.desc)} (now +${raidOrderPoints(o.id)})</span></button>`,
+  ).join('');
+  const boosts = RAISE_BOOSTS.map((b) => {
+    const used = b.id === 'colossus' ? r.usedColossus : b.id === 'encore' ? r.usedEncore : r.usedApplause;
+    return `<button class="lab-choice small" data-act="raid-boost" data-id="${b.id}" ${r.over || used ? 'disabled' : ''}><strong>${esc(b.name)}</strong><span>${esc(b.desc)}</span></button>`;
+  }).join('');
+  return `<div class="lab-head"><h2>The Raid on Marrow House</h2><button class="btn ghost" data-act="panel-close" ${r.over ? '' : 'disabled'}>${r.over ? 'Close' : 'Hold the Hinge…'}</button></div>
+    <div class="raid-status">Front: <strong>${PALETTES[z].title}</strong> · Surge ${Math.min(r.surge + 1, RAID_SURGES)} / ${RAID_SURGES} · Round ${Math.min(r.round + 1, RAID_ROUNDS)} / ${RAID_ROUNDS} · Surges held ${r.held} · Points this surge <span class="pips">${pips}</span> (need ${RAID_SURGE_POINTS})</div>
+    <div class="raid-line">${esc(r.lastLine)}</div>
+    ${r.over ? '' : `<h3>Clone crew order (one per round)</h3><div class="lab-choices">${orders}</div><h3>Showpiece</h3><div class="lab-choices">${boosts}</div>`}
+    <div class="shop-desc">Win 2 of ${RAID_SURGES} surges: Suspicion drops to ${RAID_WIN_SUSPICION}. At maximum Applause, the Civic Saint token. Lose: the front closes for ${RAID_CLOSE_DAYS} game days.</div>`;
+}
+function renderLabPanel(): void {
+  if (!state.labPanel) return;
+  let html = '';
+  if (state.labPanel === 'rooms') {
+    const cards = ALL_ROOMS.map(
+      (room) =>
+        `<button class="lab-choice" data-act="room" data-room="${room}"><strong>${esc(ROOM_NAMES[room])}</strong><span>${esc(ROOM_BLURB[room].split(': ').slice(1).join(': '))}</span></button>`,
+    ).join('');
+    html = `<div class="lab-head"><h2>Lab rooms</h2><button class="btn ghost" data-act="panel-close">Close</button></div><div class="lab-choices grid">${cards}</div>`;
+  } else if (state.labPanel === 'vat') {
+    const st = vatState();
+    const cards = MONSTERS.map((m) => {
+      const awake = state.monsters.includes(m.id);
+      const miss = monsterMissing(m);
+      const brewing = state.vatMonster === m.id && st !== 'idle' && !awake;
+      const can = st === 'idle' && !awake && miss.length === 0;
+      const status = awake
+        ? 'Awake — one of a kind'
+        : brewing
+          ? st === 'ready'
+            ? 'Ready — wake in the Theatre'
+            : `Brewing — ${formatMMSS(state.vatReadyAt! - state.elapsed)} left`
+          : miss.length === 0
+            ? `Ready to brew · ${m.charges} charges · ${m.minutes} min`
+            : `Missing: ${miss.join(', ')}`;
+      return `<div class="lab-choice static"><strong>${esc(m.name)} <em>${esc(m.epithet)}</em></strong><span>${esc(m.recipe)}</span><span>${esc(m.talent)} Flaw: ${esc(m.flaw)}</span><span class="lab-status">${esc(status)}</span><button class="btn" data-act="brew" data-id="${m.id}" ${can ? '' : 'disabled'}>Brew in Mother's vat</button></div>`;
+    }).join('');
+    html = `<div class="lab-head"><h2>Mother's vat — storm-born monsters</h2><button class="btn ghost" data-act="panel-close">Close</button></div><div class="lab-choices">${cards}</div>`;
+  } else if (state.labPanel === 'purse') {
+    const pairs: Array<[Zone, Zone]> = [
+      ['modern', 'scifi'],
+      ['modern', 'fantasy'],
+      ['scifi', 'modern'],
+      ['scifi', 'fantasy'],
+      ['fantasy', 'modern'],
+      ['fantasy', 'scifi'],
+    ];
+    const rows = pairs
+      .map(
+        ([from, to]) =>
+          `<button class="lab-choice small" data-act="purse" data-from="${from}" data-to="${to}" ${state.currencies[from] < PURSE_AMOUNT ? 'disabled' : ''}><strong>${PURSE_AMOUNT} ${SHOPS[from].unit} → ${PURSE_AMOUNT} ${SHOPS[to].unit}</strong><span>${PALETTES[from].title} → ${PALETTES[to].title} · no fee</span></button>`,
+      )
+      .join('');
+    const wallet = ZONE_ORDER.map((z) => `${PALETTES[z].title}: ${moneyLabel(z, state.currencies[z])}`).join(' · ');
+    html = `<div class="lab-head"><h2>Marrow Purse</h2><button class="btn ghost" data-act="panel-close">Close</button></div><div class="raid-status">${wallet}</div><div class="lab-choices grid">${rows}</div><div class="shop-desc">The Marrow Purse in the Reliquary changes dollars, chips and crowns 1:1 with no fee.</div>`;
+  } else if (state.labPanel === 'raid') {
+    html = raidHtml();
+  }
+  labCard.innerHTML = html;
+}
+
+labCard.addEventListener('click', (e) => {
+  const target = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+  if (!target || (target as HTMLButtonElement).disabled) return;
+  const act = target.dataset.act;
+  if (act === 'panel-close') closeLabPanel();
+  else if (act === 'room') {
+    const room = target.dataset.room as LabRoom;
+    closeLabPanel();
+    enterRoom(room);
+  } else if (act === 'brew') brewMonster(target.dataset.id ?? '');
+  else if (act === 'purse') {
+    purseChange(target.dataset.from as Zone, target.dataset.to as Zone);
+    renderLabPanel();
+  } else if (act === 'raid-order') raidOrder(target.dataset.id as RaidOrderId);
+  else if (act === 'raid-boost') raidBoost(target.dataset.id as 'colossus' | 'encore' | 'applause');
+});
+labOverlay.addEventListener('click', (e) => {
+  if (e.target === labOverlay) closeLabPanel();
+});
 
 function exitThroughDoor(zone: Zone): void {
   if (!state.inHinge || state.room !== 'hall') return;
   const door = HALL_DOORS.find((d) => d.zone === zone);
+  const closed = state.frontClosedUntil[zone];
+  if (closed > state.elapsed) {
+    addLog(`The ${door?.name ?? 'front'} is closed after the Raid loss. It reopens on day ${dayNumber(closed)} at ${formatDayClock(closed)}.`);
+    playSfx('wrong');
+    return;
+  }
   applyZone(zone);
+  playSfx('door');
   player.camPitch = 0.5;
   player.camDist = 12.5;
   player.camYaw = 0;
@@ -1524,7 +2161,7 @@ interface Prompt {
 }
 
 function computePrompt(): Prompt | null {
-  if (state.shopOpen || state.handoffOpen) return null;
+  if (state.shopOpen || state.handoffOpen || state.labPanel) return null;
   if (state.downed) {
     const left = Math.max(0, state.downed.left);
     return {
@@ -1547,8 +2184,8 @@ function computePrompt(): Prompt | null {
       if (d) return { text: `Walk through the ${d.name} to ${d.where}`, tone: 'ok' };
       if (nearInnerDoor()) {
         const mark = state.dialMark;
-        if (isLabRoom(mark)) return { text: `E — Walk through the inner door into the ${ROOM_NAMES[mark]}`, tone: 'ok' };
-        return { text: 'Inner door to the lab rooms is closed — turn the Room Dial to Map Room or Theatre', tone: 'warn' };
+        if (isLabRoom(mark)) return { text: `Walk through the inner door into the ${ROOM_NAMES[mark]} · E — Pick a lab room`, tone: 'ok' };
+        return { text: 'Inner door is closed — turn the Room Dial to Map Room or Theatre, or press E to pick a lab room', tone: 'warn' };
       }
       if (nearBackDoor()) {
         const bd = selectedBackDoor();
@@ -1563,10 +2200,10 @@ function computePrompt(): Prompt | null {
     if (nearRoomDoor()) return { text: 'Walk through the door to the Hinge Hall', tone: 'ok' };
     if (state.room === 'map' && nearMapTable()) return { text: tablePrompt(), tone: 'ok' };
     if (state.room === 'theatre' && nearVat()) return { text: vatPrompt(), tone: 'ok' };
-    return {
-      text: state.room === 'map' ? 'Map Room — stand at the town model to plot the caper' : "Theatre — stand before Mother's vat on the dais",
-      tone: 'ok',
-    };
+    if (state.room !== 'map' && state.room !== 'theatre' && nearStation()) return { text: sideRoomPrompt(), tone: 'ok' };
+    if (state.room === 'map') return { text: 'Map Room — stand at the town model to plot the caper', tone: 'ok' };
+    if (state.room === 'theatre') return { text: "Theatre — stand before Mother's vat on the dais", tone: 'ok' };
+    return { text: `${ROOM_NAMES[state.room]} — walk to the station in the middle of the room`, tone: 'ok' };
   }
   const job = jobHere();
   if (job) return { text: `E — ${job.action} (${job.where})`, tone: 'ok' };
@@ -1620,6 +2257,10 @@ function computePrompt(): Prompt | null {
   }
   if (isNearShop()) return { text: `E — Enter ${SHOPS[state.zone].name} (safe spot)`, tone: 'ok' };
   if (nearHingeFront()) {
+    const closed = state.frontClosedUntil[state.zone];
+    if (closed > state.elapsed) {
+      return { text: `The ${PALETTES[state.zone].title} front is closed after the Raid loss — reopens on day ${dayNumber(closed)} at ${formatDayClock(closed)}`, tone: 'warn' };
+    }
     return { text: 'E — Enter the staff door (The Hinge)', tone: 'ok', extra: hingeFrontLockHint() };
   }
   return null;
@@ -1638,14 +2279,15 @@ function renderLabHud(): void {
     )
     .join('');
   const st = vatState();
+  const vatMonster = monsterById(state.vatMonster);
   const vatText =
-    st === 'born'
-      ? 'Colossus awake'
-      : st === 'busy'
-        ? `brewing · ${formatMMSS(state.vatReadyAt! - state.elapsed)}`
-        : st === 'ready'
-          ? 'ready · wake him'
-          : 'idle';
+    st === 'busy'
+      ? `${vatMonster.name} brewing · ${formatMMSS(state.vatReadyAt! - state.elapsed)}`
+      : st === 'ready'
+        ? `${vatMonster.name} ready · E at the vat`
+        : state.monsters.includes(vatMonster.id)
+          ? `${vatMonster.name} awake · vat free`
+          : `${vatMonster.name} — choose at the vat`;
   const next = state.caper === 'done' ? nextCaper() : null;
   const stageText =
     state.caper === 'idle'
@@ -1673,6 +2315,7 @@ function renderLabHud(): void {
     } — ${suspicionTitle(Math.max(state.suspicion.modern, state.suspicion.scifi, state.suspicion.fantasy))}</span></div>` +
     `<div class="lab-row"><span class="lab-k">Caper ${state.caperIndex + 1}</span><span class="lab-jobs">${jobs}</span><span class="lab-v">${stageText}</span></div>` +
     `<div class="lab-row"><span class="lab-k">Mother's vat</span><span class="lab-v">${vatText}${tonicText}</span></div>` +
+    `<div class="lab-row"><span class="lab-k">Monsters</span><span class="lab-v">${state.monsters.length ? state.monsters.map((id) => monsterById(id).name).join(', ') : 'none yet'} · squads ${state.squads} / 3 · ${coverName(state.cover)}</span></div>` +
     `<div class="lab-row"><span class="lab-k">Dial Lock</span><span class="lab-v">${lockText}${backText}</span></div>`;
   applauseHint.textContent = `${state.applause} / ${APPLAUSE_MAX}`;
 }
@@ -1816,7 +2459,7 @@ function completeCrossing(): void {
 }
 
 function interact(): void {
-  if (state.shopOpen || state.handoffOpen || state.channel || state.downed) return;
+  if (state.shopOpen || state.handoffOpen || state.labPanel || state.channel || state.downed) return;
   if (state.inHinge) {
     if (state.room === 'hall') {
       const d = atHallDoor() ?? nearHallDoor(2.4);
@@ -1824,9 +2467,13 @@ function interact(): void {
         exitThroughDoor(d.zone);
         return;
       }
-      const mark = state.dialMark;
-      if (nearInnerDoor() && isLabRoom(mark)) {
-        enterRoom(mark);
+      if (nearInnerDoor()) {
+        if (isLabRoom(state.dialMark) && !nearDial()) {
+          // E at the inner door opens the room directory; walking into the doorway enters the dial room.
+          openLabPanel('rooms');
+          return;
+        }
+        openLabPanel('rooms');
         return;
       }
       if (nearDial()) {
@@ -1837,7 +2484,7 @@ function interact(): void {
         cycleBackDoor();
         return;
       }
-      addLog('Hinge Hall: walk out the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy). Set the Room Dial to Map Room or Theatre to open the inner door.');
+      addLog('Hinge Hall: walk out the Brass Door (Modern), Glass Door (Sci-fi), or Rune Door (Fantasy). Press E at the inner door to pick one of the 10 lab rooms.');
       refreshHud();
       return;
     }
@@ -1853,7 +2500,11 @@ function interact(): void {
       useVat();
       return;
     }
-    addLog(state.room === 'map' ? 'Map Room: stand at the town model table to plan the caper.' : "Theatre: stand before Mother's vat on the dais.");
+    if (state.room !== 'map' && state.room !== 'theatre' && nearStation()) {
+      useStation();
+      return;
+    }
+    addLog(state.room === 'map' ? 'Map Room: stand at the town model table to plan the caper.' : state.room === 'theatre' ? "Theatre: stand before Mother's vat on the dais to choose a monster." : `${ROOM_NAMES[state.room]}: walk to the station in the middle of the room.`);
     refreshHud();
     return;
   }
@@ -1870,6 +2521,7 @@ function interact(): void {
       pk.taken = true;
       pk.group.visible = false;
       addLog(`Took the ${pk.pickup.name} from the ${pk.pickup.source} (opens ${pk.pickup.id === 'keycard' ? 'B02' : pk.pickup.id === 'cipher' ? 'B05' : 'B06'}).`);
+      playSfx('key');
     }
     refreshHud();
     return;
@@ -1881,9 +2533,17 @@ function interact(): void {
   }
   if (isNearShop()) {
     openShop();
+    playSfx('ui');
     return;
   }
   if (nearHingeFront()) {
+    const closed = state.frontClosedUntil[state.zone];
+    if (closed > state.elapsed) {
+      addLog(`The ${PALETTES[state.zone].title} front is closed after the Raid loss. It reopens on day ${dayNumber(closed)} at ${formatDayClock(closed)}.`);
+      playSfx('wrong');
+      refreshHud();
+      return;
+    }
     enterHinge(state.zone);
     return;
   }
@@ -2205,6 +2865,7 @@ function buyItem(id: string): void {
   }
   state.currencies[state.zone] -= item.price;
   addLog(`Bought ${item.name} for ${moneyLabel(state.zone, item.price)}.`);
+  playSfx('coin');
   refreshHud();
 }
 
@@ -2224,6 +2885,7 @@ function exchange(from: Zone, to: Zone): void {
   state.currencies[from] -= EXCHANGE_AMOUNT;
   state.currencies[to] += out;
   addLog(`Exchanged ${EXCHANGE_AMOUNT} ${SHOPS[from].unit} → ${out} ${SHOPS[to].unit}. Fee 10%.`);
+  playSfx('coin');
   refreshHud();
 }
 
@@ -2267,6 +2929,7 @@ function sellTonic(): void {
   state.currencies[state.zone] += TONIC_PRICE;
   state.tonicDoses += 1;
   addLog(`Sold 1 Marrow Tonic for ${moneyLabel(state.zone, TONIC_PRICE)} (bottle ${state.tonicDoses} sold or given).`);
+  playSfx('coin');
   if (state.tonicDoses >= TONIC_HUM_AT && !state.tonicHummed) {
     state.tonicHummed = true;
     addLog(
@@ -2331,6 +2994,7 @@ const keys = new Set<string>();
 const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 window.addEventListener('keydown', (e) => {
+  unlockAudio();
   if (MOVE_CODES.has(e.code)) {
     e.preventDefault();
     keys.add(e.code);
@@ -2338,10 +3002,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.repeat) return;
   if (e.code === 'Escape') {
-    if (state.shopOpen) closeShop();
+    if (state.labPanel) closeLabPanel();
+    else if (state.shopOpen) closeShop();
     else if (state.handoffOpen) closeHandoff();
     return;
   }
+  if (state.labPanel) return;
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyF') openHandoff();
   if (e.code === 'KeyR') lockAction();
@@ -2358,12 +3024,19 @@ document.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((btn) => {
 pauseBtn.addEventListener('click', () => {
   state.paused = !state.paused;
 });
+muteBtn.textContent = isMuted() ? 'Sound off' : 'Sound on';
+muteBtn.addEventListener('click', () => {
+  const m = toggleMute();
+  muteBtn.textContent = m ? 'Sound off' : 'Sound on';
+  if (!m) playSfx('ui');
+});
 
 const dom = renderer.domElement;
 let dragging = false;
 let lastX = 0;
 let lastY = 0;
 dom.addEventListener('pointerdown', (e) => {
+  unlockAudio();
   dragging = true;
   lastX = e.clientX;
   lastY = e.clientY;
@@ -2407,6 +3080,9 @@ addLog('Timed: B01, B03, B10. Keyed: B02, B05, B06. Unstable: B07–B09 (always 
 addLog('Health 100. Hazard: 10 health/s. Zero health: downed 30 s, then wake at the zone shop (R16, R19–R20).');
 addLog('Shop jobs: take a job at the Market shop. Finish 3 jobs for Rank 2, 8 for Rank 3. Wards, anchors and key recharge need Rank 3.');
 addLog('R12 hand-off: open a second tab with ?zone=scifi (or ?zone=fantasy). Stand at an open timed gate and press F.');
+addLog('Real network play: start `node server/relay.mjs`, then open the game with ?relay=ws://127.0.0.1:8787/room/main in two browsers.');
+addLog('Lab rooms: press E at the inner door in the Hall for the directory (Theatre, Gallery, Stormworks, Nursery, Cloakroom, Bench, Reliquary, Root, Quiet Ward, Map Room).');
+addLog('Raid: Suspicion 6 in a layer starts the Raid on Marrow House. Win 2 of 3 surges to lower it to 2.');
 const requestedZone = new URLSearchParams(location.search).get('zone');
 const startZone: Zone | null =
   requestedZone === 'modern' || requestedZone === 'scifi' || requestedZone === 'fantasy' ? requestedZone : null;
@@ -2434,7 +3110,7 @@ function stepGame(dt: number): void {
     state.downed.left -= dt;
     if (state.downed.left <= 0) wakeAtShop();
   } else {
-    if (state.shopOpen || state.handoffOpen) {
+    if (state.shopOpen || state.handoffOpen || state.labPanel) {
       player.update(dt, { forward: 0, strafe: 0 });
     } else if (state.channel) {
       if (moving) {
@@ -2521,7 +3197,9 @@ if (import.meta.env.DEV) {
       leader: leaderId,
       list: () => [...peers.values()].map((p) => ({ ...p })),
       sendPresence,
+      relay: () => relay?.connected() ?? false,
     },
+    audio: { muted: isMuted, toggle: toggleMute },
     tick: simulateForTest,
     hinge: {
       enter: enterHinge,
@@ -2550,6 +3228,19 @@ if (import.meta.env.DEV) {
       sellTonic,
       backDoor: { cycle: cycleBackDoor, travel: travelBackDoor, list: () => earnedBackDoors().map((b) => b.tag) },
       lock: { load: loadSockets, turn: turnPhaseKey, action: lockAction, prompt: lockPrompt, sockets: () => socketsFilled(), keys: () => keysTurned() },
+      rooms: ALL_ROOMS,
+      roomName: (room: LabRoom) => ROOM_NAMES[room],
+      station: (room: LabRoom) => STATION_WORLD[room],
+      useStation,
+      sideRoomPrompt: () => sideRoomPrompt(),
+      brew: brewMonster,
+      vatState,
+      awake: () => [...state.monsters],
+      monsterMissing: (id: string) => monsterMissing(monsterById(id)),
+      panels: { open: openLabPanel, close: closeLabPanel, kind: () => state.labPanel },
+      suspicion: addSuspicion,
+      raid: { start: startRaid, order: raidOrder, boost: raidBoost },
+      purse: purseChange,
       backDoorWorld: BACK_DOOR_WORLD,
       backDoorInside: BACK_DOOR_INSIDE,
     },
@@ -2576,7 +3267,23 @@ function renderFrame(dtRaw: number, timeSec: number): void {
       mapRoom.update(timeSec, dtGame, state.elapsed, mapRoomView());
     } else if (state.room === 'theatre') {
       const st = vatState();
-      theatre.update(timeSec, dtGame, { busy: st === 'busy' || st === 'ready', ready: st === 'ready', born: state.colossus });
+      const m = monsterById(state.vatMonster);
+      theatre.update(timeSec, dtGame, {
+        busy: st === 'busy' || st === 'ready',
+        ready: st === 'ready',
+        monster: m.id,
+        awake: state.monsters.includes(m.id),
+      });
+    } else if (state.room !== 'hall') {
+      sideRooms[state.room].update(timeSec, {
+        applause: state.applause,
+        jars: state.jars,
+        squads: state.squads,
+        cover: state.cover,
+        bridePrep: state.bridePrep,
+        solved: state.lockSolved,
+        monsters: state.monsters,
+      });
     }
   } else {
     if (`${state.zone}:${dark ? 'dark' : 'light'}` !== lastSkyKey) applySky(state.zone, dark);
@@ -2592,11 +3299,51 @@ function renderFrame(dtRaw: number, timeSec: number): void {
       );
   }
   tickHud(computePrompt());
+  drawMinimap(minimapEl, minimapView());
   if (uiDirty) {
     refreshHud();
     uiDirty = false;
   }
   composer.render();
+}
+
+// Minimap view: gates, caper jobs, key places, the Hinge front, and the Doctor.
+function minimapView() {
+  const gates = state.inHinge
+    ? []
+    : GATES.filter((g) => g.link.includes(state.zone)).map((g) => {
+        const p = GATE_POS[g.id];
+        const r = gateReadiness(g);
+        const color = g.kind === 'timed' ? '#7fd4ff' : g.kind === 'keyed' ? '#ffd27f' : '#ff7a8a';
+        return { x: p.x, z: p.z, color, open: r.ready, label: g.id };
+      });
+  const jobs =
+    state.inHinge || state.caper !== 'active'
+      ? []
+      : currentCaper()
+          .jobs.filter((j) => j.zone === state.zone)
+          .map((j) => ({ x: j.x, z: j.z, color: j.color, open: state.caperJobs[j.zone] }));
+  const places = state.inHinge
+    ? []
+    : [
+        { x: LANDMARK_POS.shop.x, z: LANDMARK_POS.shop.z, color: '#9fe0b0' },
+        { x: LANDMARK_POS.vault.x, z: LANDMARK_POS.vault.z, color: '#9aa7b4' },
+        { x: LANDMARK_POS.tower.x, z: LANDMARK_POS.tower.z, color: '#9aa7b4' },
+        { x: LANDMARK_POS.glasshouse.x, z: LANDMARK_POS.glasshouse.z, color: '#9aa7b4' },
+        { x: LANDMARK_POS.docks.x, z: LANDMARK_POS.docks.z, color: '#9aa7b4' },
+        { x: LANDMARK_POS.harbor.x, z: LANDMARK_POS.harbor.z, color: '#9aa7b4' },
+        { x: LANDMARK_POS.bridge.x, z: LANDMARK_POS.bridge.z, color: '#9aa7b4' },
+      ];
+  return {
+    inHinge: state.inHinge,
+    roomName: state.inHinge ? (state.room === 'hall' ? 'Hinge Hall' : ROOM_NAMES[state.room]) : '',
+    playerX: player.x,
+    playerZ: player.z,
+    gates,
+    jobs,
+    places,
+    hinge: HINGE_FRONT,
+  };
 }
 
 function advanceGame(dtRaw: number): void {

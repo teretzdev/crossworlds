@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Breachline — 3D Slice 1</title>
+    <link rel="icon" href="data:," />
   </head>
   <body data-zone="modern">
     <div id="app">
@@ -22,6 +23,7 @@
           <div class="downed-title">DOWNED</div>
           <div class="downed-sub" id="downedSub"></div>
         </div>
+        <canvas id="minimap" width="220" height="126" aria-label="Minimap"></canvas>
       </main>
 
       <aside id="hud">
@@ -42,6 +44,7 @@
             <button class="chip-btn" data-speed="2">2x</button>
             <button class="chip-btn" data-speed="4">4x</button>
             <button class="chip-btn" id="pauseBtn">Pause</button>
+            <button class="chip-btn" id="muteBtn">Sound on</button>
           </div>
         </header>
 
@@ -76,7 +79,7 @@
         </section>
 
         <footer class="hud-foot">
-          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>E</kbd> use gate, shop or pickup · <kbd>F</kbd> hand off at a timed gate · drag to turn camera · wheel to zoom · <kbd>Esc</kbd> close
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>E</kbd> use gate, shop, pickup, station or lab room · <kbd>F</kbd> hand off at a timed gate · <kbd>R</kbd> Room Dial Lock · drag to turn camera · wheel to zoom · <kbd>Esc</kbd> close
         </footer>
       </aside>
     </div>
@@ -87,6 +90,10 @@
 
     <div id="handoffOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Hand-off through breach">
       <div class="shop-card" id="handoffCard"></div>
+    </div>
+
+    <div id="labOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Hinge panel">
+      <div class="shop-card" id="labCard"></div>
     </div>
 
     <div id="loading" class="loading">Building the city…</div>

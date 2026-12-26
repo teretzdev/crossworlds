@@ -929,3 +929,142 @@ kbd {
     border-top: 1px solid var(--hud-border);
   }
 }
+
+/* Minimap (step 9) */
+#minimap {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 220px;
+  height: 126px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Lab panels: room directory, vat menu, Marrow Purse, Raid */
+.lab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.lab-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.lab-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+.lab-choices.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lab-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--slot);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.lab-choice:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.lab-choice:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.lab-choice.static {
+  cursor: default;
+}
+
+.lab-choice strong {
+  font-size: 13px;
+}
+
+.lab-choice em {
+  font-style: normal;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.lab-choice .btn {
+  margin-top: 4px;
+}
+
+.lab-status {
+  color: var(--accent);
+}
+
+.raid-status,
+.raid-line {
+  font-size: 13px;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+
+.raid-line {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--slot);
+  border: 1px solid var(--line);
+}
+
+/* Mobile polish (step 9): smaller map, bigger touch targets, one-column panels */
+@media (max-width: 900px) {
+  #minimap {
+    width: 150px;
+    height: 86px;
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .chip-btn,
+  .btn {
+    min-height: 38px;
+  }
+
+  .lab-choices.grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shop-card {
+    width: min(100vw - 16px, 560px);
+    max-height: 88vh;
+  }
+
+  .hud-foot {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .chip-btn,
+  .btn,
+  .lab-choice {
+    min-height: 42px;
+  }
+}

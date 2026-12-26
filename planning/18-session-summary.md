@@ -117,6 +117,8 @@ Existing controls stay the same: E interact, F hand-off, WASD move, mouse drag c
 
 ## 5. Not done yet (ranked steps 5–9)
 
+Update (Dec 26, 2026): steps 5, 6, 8 and 9, the Raid and the 8 side rooms were built after this summary. See `planning/20-capers-monsters-rooms-raid.md`. Step 7 is only prepared (batch 2 prompts, not run) and the W6 licence check is still open.
+
 1. Step 5 — other monsters: only the Stitched Colossus exists (Theatre vat). The Gloaming, Drowned Gentleman, Iron Bride, and Uncle Cerebrum are not built.
 2. Step 6 — Capers 3–6: The Iron Bride, The Ghost in Ward Nine, The Patron Saint of Lost Things, The Three-Faced Trial. Only Capers 1 and 2 exist.
 3. Step 7 — WorldSmith batch 2 and licence.

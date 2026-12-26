@@ -56,17 +56,20 @@ Prompts are numbered 05–14 so they do not collide with batch 1 prompts 01–04
 5. **Trap vs Encounter.** Raw outputs disagree on where the Encore sits. Our plan puts it in the Gallery and the stage, with the Hinge Hall as the sounding board.
 6. **Rewrite.** Lab and rules go to `planning/13-evil-lab.md`; capers go to `planning/14-capers.md`. Batch 3 mapping table is in `planning/08-worldsmith-plan.md`.
 
-## Batch 2 — not run yet
+## Batch 2 — prepared, NOT RUN (Dec 26, 2026)
 
-From `08-worldsmith-plan.md`:
+The batch 2 prompt pack is ready in `planning/worldsmith-batch-2.md`. No generator has run yet. When run, the raw files will be `raw/output/15-...` to `raw/output/18-...` (one tab per prompt, as in batch 1).
 
-- Maps: The Vault, Old Bridge, Market, Grand Central Tower.
-- Items: Phase Band, Stabilizer Suit, Ward Charm, Phase Watch, Breach Scanner, Riftglass, Filter Mask, Thermal Coat, Rune Ward, the 3 anchors, the 3 key items, the 3 resources.
-- NPCs: the Broker, Mara Voss, CLERK-7, Old Brannoc, the modern clerk, the fantasy scribe.
-- Story and quest: "The Quiet Ledger" pitch and clues.
-- Roll tables: breach schedule, patrol gaps, camera gaps, exit chase events.
+| # | Generator | Prompt (in the pack) | Raw file when run | Status |
+|---|---|---|---|---|
+| 15 | Roll Table | caper complications: clone defects, storm surges, caper complications | `raw/output/15-roll-table-caper-complications.md` | Prepared, not run |
+| 16 | Treasure | caper loot for Capers 3–6 | `raw/output/16-treasure-caper-loot.md` | Prepared, not run |
+| 17 | Shop | the Three-Faced Charity front stalls | `raw/output/17-shop-charity-stalls.md` | Prepared, not run |
+| 18 | Calendar | full storm calendar | `raw/output/18-calendar-storm-year.md` | Prepared, not run |
+
+First-batch follow-ups that are still open: maps (Vault, Old Bridge, Market, Tower), items, NPCs, and the "Quiet Ledger" story and quest (see `08-worldsmith-plan.md`).
 
 ## Open
 
 - Review the three map skins: base map (Modern), Marrow Grid (Sci-fi), and Marrowhold (Fantasy).
-- Licence check before shipping any generated text or art (W6).
+- Licence check before shipping any generated text or art (W6). A licence note now sits in `LICENCE.md` at the repo root. Status: **open**. The owner must re-check the WorldSmith terms before shipping. Checked 2026-12-26: the main legal page says Content is for personal, non-commercial use, while the beta terms say the user owns Outputs and may use them commercially. The two pages disagree, so the owner must confirm which terms cover this account.

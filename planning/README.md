@@ -28,6 +28,8 @@ This folder holds the agreed design for a game with one town map and three layer
 | `17-proposed-fixes-open-findings.md` | Fixes for each open finding from file 16, with the timing decisions. |
 | `18-session-summary.md` | Steps 1–4 built: pacing fixes, Caper 2, Suspicion, back doors, Room Dial Lock. |
 | `19-chat-export.md` | Full export of the "Mad scientist lair" chat: user messages, replies, decisions, checks. |
+| `20-capers-monsters-rooms-raid.md` | Steps 5–9: monsters, Capers 3–6, the Raid, the 10 rooms, network relay, sound, minimap, mobile. |
+| `worldsmith-batch-2.md` | Batch 2 WorldSmith prompts (Roll Table, Treasure, Shop, Calendar). Prepared, not run. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
 
 Villain campaign: files 13 and 14 add a separate mode. The main game and the town rules in 01–12 stay as they are. See `13-evil-lab.md` for the pitch.

@@ -55,6 +55,10 @@ export const ITEMS: ItemDef[] = [
   { id: 'medkit', zone: 'modern', name: 'Medkit', kind: 'consumable', price: 30, rank: 1, desc: 'Revives a downed teammate (R19).' },
   { id: 'copper-wire', zone: 'modern', name: 'Copper wire', kind: 'resource', price: 10, rank: 1, desc: 'Modern resource. Other zones buy it for 20.' },
   { id: 'keycard-copy', zone: 'modern', name: 'Key card copy', kind: 'keycopy', price: 400, rank: 2, desc: 'Opens B02 at the Vault in another zone.' },
+  { id: 'wedding-dress', zone: 'modern', name: 'Wedding dress', kind: 'consumable', price: 20, rank: 1, desc: 'Iron Bride prop. Prep it on the Bench in the Hinge.' },
+  { id: 'tailcoat', zone: 'modern', name: 'Tailcoat', kind: 'consumable', price: 20, rank: 1, desc: 'Drowned Gentleman ingredient. Brew it in the Theatre vat.' },
+  { id: 'chimney-soot', zone: 'modern', name: 'Chimney soot', kind: 'consumable', price: 10, rank: 1, desc: 'Gloaming ingredient. Brew it in the Theatre vat.' },
+  { id: 'glass-jar', zone: 'modern', name: 'Glass jar', kind: 'consumable', price: 10, rank: 1, desc: 'Uncle Cerebrum ingredient. Brew it in the Theatre vat.' },
 
   // Sci-fi — The Gateworks
   { id: 'stabilizer-suit', zone: 'scifi', name: 'Stabilizer Suit', kind: 'stabilizer', price: 100, rank: 1, desc: 'Lets you cross any breach (R11).' },
@@ -64,6 +68,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'shield-cell', zone: 'scifi', name: 'Shield Cell', kind: 'consumable', price: 30, rank: 1, desc: 'Revives a downed teammate (R19).' },
   { id: 'coolant-cell', zone: 'scifi', name: 'Coolant cell', kind: 'resource', price: 10, rank: 1, desc: 'Sci-fi resource. Other zones buy it for 20.' },
   { id: 'cipher-copy', zone: 'scifi', name: 'Cipher copy', kind: 'keycopy', price: 400, rank: 2, desc: 'Opens B05 in the Undercroft in another zone.' },
+  { id: 'jail-door', zone: 'scifi', name: 'Jail door', kind: 'consumable', price: 20, rank: 1, desc: 'Iron Bride prop. Prep it on the Bench in the Hinge.' },
 
   // Fantasy — The Threshold
   { id: 'ward-charm', zone: 'fantasy', name: 'Ward Charm', kind: 'stabilizer', price: 100, rank: 1, desc: 'Lets you cross any breach (R11).' },
@@ -73,6 +78,9 @@ export const ITEMS: ItemDef[] = [
   { id: 'healing-draught', zone: 'fantasy', name: 'Healing Draught', kind: 'consumable', price: 30, rank: 1, desc: 'Revives a downed teammate (R19).' },
   { id: 'mana-dust', zone: 'fantasy', name: 'Mana dust', kind: 'resource', price: 10, rank: 1, desc: 'Fantasy resource. Other zones buy it for 20.' },
   { id: 'rune-copy', zone: 'fantasy', name: 'Rune copy', kind: 'keycopy', price: 400, rank: 2, desc: 'Opens B06 at the Docks in another zone.' },
+  { id: 'church-bell', zone: 'fantasy', name: 'Church bell', kind: 'consumable', price: 20, rank: 1, desc: 'Iron Bride prop. Prep it on the Bench in the Hinge.' },
+  { id: 'river-water', zone: 'fantasy', name: 'River water', kind: 'consumable', price: 10, rank: 1, desc: 'Drowned Gentleman ingredient. Brew it in the Theatre vat.' },
+  { id: 'door-shadow', zone: 'fantasy', name: 'Shadow under a door', kind: 'consumable', price: 10, rank: 1, desc: 'Gloaming ingredient. Brew it in the Theatre vat.' },
 ];
 
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));

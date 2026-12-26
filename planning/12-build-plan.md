@@ -217,9 +217,10 @@ Checks in the local browser (Dec 21, 2026):
 3. ~~Shop jobs and ranks 2–3.~~ Done (see the shop jobs section above).
 3b. ~~Hinge start: Hall, three front doors, scientist look, Hinge front in town.~~ Done (see the Hinge Hall start section above).
 3c. ~~Hinge lab: Map Room, Theatre, Room Dial room marks, inner door, Caper 1 The Borrowed Thunder, storm jars, Applause, Mother's vat and the Stitched Colossus.~~ Done (see the Hinge lab section above).
+3d. ~~Ranked lab steps 5–9: all 5 monsters, Capers 3–6, the Raid on Marrow House, the 8 side rooms, the WebSocket relay, sound, minimap and mobile styles.~~ Done (see `planning/20-capers-monsters-rooms-raid.md`).
 4. Heat and guards.
 5. "The Quiet Ledger" mission steps.
-6. WorldSmith batch 2 and licence check (W6).
+6. WorldSmith batch 2 run and licence check (W6). Batch 2 prompts are prepared in `planning/worldsmith-batch-2.md` (not run); `LICENCE.md` records the W6 conflict.
 
 ## How to run
 
@@ -231,6 +232,8 @@ npm run dev
 Open the local URL that Vite prints. `npm run build` makes the static site in `dist/`.
 
 Add `?zone=scifi` or `?zone=fantasy` to the URL to start in that zone skin. This is a test tool to check the three looks. For the R12 hand-off test, open a second tab of the same dev server in another zone. Both tabs in the same browser profile find each other and share one clock.
+
+For real network play, start the relay (`node server/relay.mjs`, default port 8787) and add `?relay=ws://127.0.0.1:8787/room/main` to the page address in two browsers. Without a relay URL, the game uses the same-browser two-tab channel.
 
 On a PC without a graphics card (software WebGL), the game lowers its own quality: no extra smoothing, a smaller shadow map, and no high-DPI scaling.
 

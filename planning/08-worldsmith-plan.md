@@ -77,4 +77,4 @@ This batch plans the villain mode "The Marrow Saint" (files 13 and 14). It uses 
 - Maps stayed out of this batch. Maps only makes room-and-corridor layouts.
 - Prompt files are numbered 05–14 so they do not collide with batch 1 prompts 01–04. The numbers match the raw output files.
 - Rewrite: `13-evil-lab.md` (lab, rooms, rules, mechanics) and `14-capers.md` (six capers).
-- Still open: licence check (W6); more Dungeon room detail if wanted; batch 2 above is still not run.
+- Still open: licence check (W6) — a note is in `LICENCE.md` at the repo root, and the owner must re-check the WorldSmith terms before shipping; more Dungeon room detail if wanted; batch 2 prompts are prepared in `planning/worldsmith-batch-2.md` (not run).

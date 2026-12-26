@@ -64,8 +64,28 @@ const MARK_ANGLES: Record<DialMark, number> = {
   fantasy: (4 * Math.PI) / 3,
   map: Math.PI / 3,
   theatre: Math.PI,
+  // The eight side rooms are picked from the directory board, not the dial ring; the pointer rests on theatre.
+  gallery: Math.PI,
+  stormworks: Math.PI,
+  nursery: Math.PI,
+  cloakroom: Math.PI,
+  bench: Math.PI,
+  reliquary: Math.PI,
+  root: Math.PI,
+  quiet: Math.PI,
 };
-const ROOM_MARK_COLORS: Record<LabRoom, string> = { map: '#8fe0cc', theatre: '#9fdf80' };
+const ROOM_MARK_COLORS: Record<LabRoom, string> = {
+  map: '#8fe0cc',
+  theatre: '#9fdf80',
+  gallery: '#e8607a',
+  stormworks: '#7fd4ff',
+  nursery: '#f0b0c0',
+  cloakroom: '#c9a0ff',
+  bench: '#9fe0b0',
+  reliquary: '#ffd27f',
+  root: '#a08a6a',
+  quiet: '#d8e8f0',
+};
 
 // The inner door on the north-east diagonal wall opens onto the room mark set on the Room Dial.
 export const INNER_DOOR = { lx: 5.91, lz: -5.91, insideLx: 4.2, insideLz: -4.2 };

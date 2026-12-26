@@ -4,13 +4,18 @@ import { DISTRICTS, GATES } from '../data/town';
 import { GATE_POS, HINGE_FRONT, LANDMARK_POS } from '../data/world';
 import { formatMMSS, gateStatus } from '../game/clock';
 import {
+  ALL_ROOMS,
   CAPERS,
   MAP_ORIGIN,
   ROOM_DOOR,
+  ROOM_NAMES,
+  ROOM_ORIGIN,
+  ROOM_STATION,
   THEATRE_ORIGIN,
   suspicionTitle,
   type CaperJobDef,
   type CaperStage,
+  type SideRoom,
 } from '../data/lab';
 import { makeGlowTexture } from './textures';
 import { canvasTexture, makeLabelTexture } from './hinge';
@@ -567,7 +572,8 @@ function cycler(r: number, len: number, mat: THREE.Material, x: number, y: numbe
 export interface TheatreView {
   busy: boolean; // vat is brewing or ready
   ready: boolean; // vat is ready to wake
-  born: boolean; // the Stitched Colossus is awake
+  monster: string; // monster id in the vat (or the last one woken)
+  awake: boolean; // the monster in the vat is awake
 }
 
 export interface Theatre {
@@ -967,28 +973,465 @@ export function buildTheatre(): Theatre {
   heartRing.position.set(0, 2.28, 0.62);
   colossus.add(heartRing);
 
+  // ----- The other storm-born monsters (shown when their vat is woken) -----
+  const monsters: Record<string, THREE.Group> = { 'stitched-colossus': colossus };
+  const figure = (id: string): THREE.Group => {
+    const g = new THREE.Group();
+    g.position.set(0, 0, -4.2);
+    g.visible = false;
+    group.add(g);
+    monsters[id] = g;
+    return g;
+  };
+  // The Gloaming: a long dark coat and hat with pale eyes.
+  {
+    const g = figure('gloaming');
+    cyl(0.55, 0.78, 2.2, std('#1b1d2e', { roughness: 0.95 }), 0, 1.1, 0, 14, g);
+    cyl(0.28, 0.34, 0.4, std('#12131f', { roughness: 0.95 }), 0, 2.35, 0, 14, g);
+    cyl(0.44, 0.44, 0.06, std('#12131f', { roughness: 0.95 }), 0, 2.6, 0, 16, g);
+    cyl(0.22, 0.3, 0.42, std('#12131f', { roughness: 0.95 }), 0, 2.86, 0, 14, g);
+    for (const ex of [-0.11, 0.11]) {
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 10, 8),
+        new THREE.MeshStandardMaterial({ color: '#dfe6ff', emissive: '#8fa4ff', emissiveIntensity: 3, roughness: 0.3 }),
+      );
+      eye.position.set(ex, 2.36, 0.3);
+      g.add(eye);
+    }
+  }
+  // The Drowned Gentleman: pale face, tailcoat, a shimmer of water at his feet.
+  {
+    const g = figure('drowned-gentleman');
+    cyl(0.34, 0.46, 1.0, std('#232a3a', { roughness: 0.85 }), 0, 0.5, 0, 14, g);
+    const coat = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.85, 8, 14), std('#1d2433', { roughness: 0.85 }));
+    coat.position.set(0, 1.5, 0);
+    solid(coat, g);
+    box(0.16, 0.7, 0.05, std('#d9d2bd', { roughness: 0.8 }), 0, 1.65, 0.33, g);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), std('#bcd6cf', { roughness: 0.6 }));
+    head.position.set(0, 2.28, 0.02);
+    solid(head, g);
+    for (const ex of [-0.1, 0.1]) {
+      const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.04, 10, 8),
+        new THREE.MeshStandardMaterial({ color: '#12232b', emissive: '#3fe6ff', emissiveIntensity: 1.6, roughness: 0.4 }),
+      );
+      eye.position.set(ex, 2.32, 0.24);
+      g.add(eye);
+    }
+    cyl(0.55, 0.62, 0.06, std('#3a8f9a', { roughness: 0.3, metalness: 0.4 }), 0, 0.03, 0, 18, g);
+  }
+  // The Iron Bride: white dress, veil, and a brass bell for a heart.
+  {
+    const g = figure('iron-bride');
+    cyl(0.28, 0.72, 1.7, std('#efe9f2', { roughness: 0.75 }), 0, 0.85, 0, 18, g);
+    cyl(0.24, 0.3, 0.5, std('#f6f0f7', { roughness: 0.75 }), 0, 1.85, 0, 16, g);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), std('#f1dfd4', { roughness: 0.6 }));
+    head.position.set(0, 2.42, 0);
+    solid(head, g);
+    const veil = new THREE.Mesh(
+      new THREE.ConeGeometry(0.44, 0.9, 14, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#f7f2ff', roughness: 0.9, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+    );
+    veil.position.set(0, 2.5, -0.1);
+    g.add(veil);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.3, 14, 1, true), brass);
+    bell.position.set(0, 1.42, 0.24);
+    g.add(bell);
+    const clapper = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 10, 8),
+      new THREE.MeshStandardMaterial({ color: '#fff2c0', emissive: '#f0c96a', emissiveIntensity: 2.4, roughness: 0.3 }),
+    );
+    clapper.position.set(0, 1.32, 0.24);
+    g.add(clapper);
+  }
+  // Uncle Cerebrum: a brain in a glass jar, carried on the shoulders of a strong nephew.
+  {
+    const g = figure('uncle-cerebrum');
+    cyl(0.28, 0.34, 0.95, std('#4d5a4f', { roughness: 0.9 }), 0, 0.48, 0, 12, g);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.7, 8, 14), std('#566356', { roughness: 0.9 }));
+    torso.position.set(0, 1.35, 0);
+    solid(torso, g);
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.6, 6, 10), std('#566356', { roughness: 0.9 }));
+      arm.position.set(sx * 0.4, 1.75, 0.05);
+      arm.rotation.z = sx * -0.35;
+      solid(arm, g);
+    }
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), std('#5f6b5d', { roughness: 0.9 }));
+    head.position.set(0, 2.12, 0);
+    solid(head, g);
+    const jar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.3, 0.46, 16, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#bfe9f5', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.4, side: THREE.DoubleSide }),
+    );
+    jar.position.set(0, 2.62, 0);
+    g.add(jar);
+    const brain = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 16, 12),
+      new THREE.MeshStandardMaterial({ color: '#f2a6cf', emissive: '#d95fa8', emissiveIntensity: 1.4, roughness: 0.5 }),
+    );
+    brain.position.set(0, 2.6, 0);
+    brain.scale.set(1.1, 0.85, 1);
+    g.add(brain);
+  }
+
   return {
     group,
     update(timeSec: number, _dt: number, view: TheatreView): void {
-      sil.visible = view.busy && !view.born;
-      fluidMat.emissiveIntensity = view.born
+      sil.visible = view.busy && !view.awake;
+      fluidMat.emissiveIntensity = view.awake
         ? 0.35
         : view.ready
           ? 2.0 + 0.5 * Math.sin(timeSec * 3)
           : view.busy
             ? 1.7 + 0.4 * Math.sin(timeSec * 6) + 0.15 * Math.sin(timeSec * 13)
             : 0.95 + 0.15 * Math.sin(timeSec * 1.6);
-      vatLight.intensity = view.born ? 5 : view.busy ? 17 : 13 + Math.sin(timeSec * 1.6) * 1.5;
-      vatGlow.material.opacity = view.born ? 0.2 : view.busy ? 0.58 : 0.42 + 0.05 * Math.sin(timeSec * 1.5);
-      sparkMat.opacity = view.born ? 0 : view.ready ? 0.85 + 0.15 * Math.sin(timeSec * 9) : view.busy ? 0.7 + 0.25 * Math.sin(timeSec * 17) : 0.08;
-      colossus.visible = view.born;
-      if (view.born) {
-        heartMat.emissiveIntensity = 2.2 + 0.7 * Math.sin(timeSec * 3.2);
-        colossus.position.y = 0.015 * Math.sin(timeSec * 1.8);
-        colossus.rotation.y = Math.sin(timeSec * 0.7) * 0.06;
+      vatLight.intensity = view.awake ? 5 : view.busy ? 17 : 13 + Math.sin(timeSec * 1.6) * 1.5;
+      vatGlow.material.opacity = view.awake ? 0.2 : view.busy ? 0.58 : 0.42 + 0.05 * Math.sin(timeSec * 1.5);
+      sparkMat.opacity = view.awake ? 0 : view.ready ? 0.85 + 0.15 * Math.sin(timeSec * 9) : view.busy ? 0.7 + 0.25 * Math.sin(timeSec * 17) : 0.08;
+      for (const [id, g] of Object.entries(monsters)) {
+        const show = id === view.monster && view.awake;
+        g.visible = show;
+        if (!show) continue;
+        if (id === 'stitched-colossus') {
+          heartMat.emissiveIntensity = 2.2 + 0.7 * Math.sin(timeSec * 3.2);
+          g.position.y = 0.015 * Math.sin(timeSec * 1.8);
+          g.rotation.y = Math.sin(timeSec * 0.7) * 0.06;
+        } else {
+          g.position.y = 0.02 * Math.sin(timeSec * 1.4 + id.length);
+          g.rotation.y = Math.sin(timeSec * 0.8 + id.length) * 0.08;
+        }
       }
     },
   };
+}
+
+// ----- The eight side rooms (Gallery, Stormworks, Nursery, Cloakroom, Bench, Reliquary, Root, Quiet Ward) -----
+// One shared box room per room, with its own props. The main prop sits at ROOM_STATION[room] for the E action.
+
+export interface SideRoomView {
+  applause: number;
+  jars: number;
+  squads: number;
+  cover: string;
+  bridePrep: Record<string, boolean>;
+  solved: boolean;
+  monsters: string[];
+}
+
+export interface SideRoomScene {
+  group: THREE.Group;
+  update(timeSec: number, view: SideRoomView): void;
+}
+
+export function buildSideRooms(): Record<SideRoom, SideRoomScene> {
+  const out = {} as Record<SideRoom, SideRoomScene>;
+  const sideRooms = ALL_ROOMS.filter((r): r is SideRoom => r !== 'map' && r !== 'theatre');
+  for (const room of sideRooms) {
+    const origin = ROOM_ORIGIN[room];
+    const station = ROOM_STATION[room];
+    const group = new THREE.Group();
+    group.position.set(origin.x, 0, origin.z);
+    const glowTex = makeGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.4)');
+    const solid = (mesh: THREE.Mesh, parent: THREE.Object3D = group): THREE.Mesh => {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+    const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = group): THREE.Mesh => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      return solid(m, parent);
+    };
+    const cyl = (rt: number, rb: number, h: number, mat: THREE.Material, x: number, y: number, z: number, seg = 16, parent: THREE.Object3D = group): THREE.Mesh => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+      m.position.set(x, y, z);
+      return solid(m, parent);
+    };
+    const W = 16;
+    const D = 18;
+    const H = 7.4;
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(W, H, D),
+      new THREE.MeshStandardMaterial({ color: '#33281f', roughness: 0.95, side: THREE.BackSide }),
+    );
+    shell.position.y = H / 2;
+    group.add(shell);
+    const floorTex = canvasTexture(128, 128, (g) => {
+      g.fillStyle = room === 'root' ? '#26221d' : room === 'quiet' ? '#5d635f' : '#2c2a26';
+      g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(0,0,0,0.35)';
+      g.lineWidth = 3;
+      for (const p of [0, 43, 86, 128]) {
+        g.beginPath();
+        g.moveTo(p, 0);
+        g.lineTo(p, 128);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(0, p);
+        g.lineTo(128, p);
+        g.stroke();
+      }
+    });
+    floorTex.wrapS = THREE.RepeatWrapping;
+    floorTex.wrapT = THREE.RepeatWrapping;
+    floorTex.repeat.set(7, 8);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    group.add(floor);
+    const wain = std('#241b14', { roughness: 0.85 });
+    box(W - 0.1, 1.4, 0.08, wain, 0, 0.7, -D / 2 + 0.06);
+    box(W - 0.1, 1.4, 0.08, wain, 0, 0.7, D / 2 - 0.06);
+    box(0.08, 1.4, D - 0.1, wain, -W / 2 + 0.06, 0.7, 0);
+    box(0.08, 1.4, D - 0.1, wain, W / 2 - 0.06, 0.7, 0);
+    group.add(new THREE.HemisphereLight('#d8e2d8', '#3a2c20', 1.1));
+    const lamp = new THREE.PointLight(room === 'stormworks' ? '#9fe8ff' : room === 'root' ? '#ffb060' : '#ffe0b0', 48, 24, 2);
+    lamp.position.set(0, 4.8, 0.5);
+    group.add(lamp);
+    const fill = new THREE.DirectionalLight('#ffe8c8', 0.55);
+    fill.position.set(3, 8, 7);
+    fill.target.position.set(0, 0, -3);
+    group.add(fill, fill.target);
+    // Room name board above the door to the Hall.
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.6, 0.7),
+      new THREE.MeshBasicMaterial({
+        map: makeLabelTexture([{ text: ROOM_NAMES[room].toUpperCase(), size: 46, color: '#f5d99a' }], 520, 100, '#140e0a', '#b48d45'),
+        transparent: true,
+      }),
+    );
+    sign.position.set(0, 4.6, 8.9);
+    sign.rotation.y = Math.PI;
+    group.add(sign);
+    addDoorToHall(group, glowTex);
+
+    const brass = std('#b48d45', { metalness: 0.75, roughness: 0.32 });
+    const wood = std('#5a4028', { roughness: 0.8 });
+    let spin: THREE.Object3D | null = null;
+    let swing: THREE.Object3D | null = null;
+
+    if (room === 'gallery') {
+      // Curved rows of red velvet seats, the gramophone, and the big brass Applause meter.
+      const velvet = std('#8c2030', { roughness: 0.9 });
+      for (let row = 0; row < 3; row++) {
+        for (let i = -3; i <= 3; i++) {
+          const z = -2.4 + row * 1.1;
+          box(0.62, 0.3, 0.6, velvet, i * 0.95, 0.45 + row * 0.12, z);
+          box(0.62, 0.7, 0.12, std('#1d1a18', { roughness: 0.9 }), i * 0.95, 0.85 + row * 0.12, z - 0.28);
+        }
+      }
+      box(5.6, 0.9, 0.5, wood, 0, 0.9, -4.6);
+      cyl(0.5, 0.55, 0.12, wood, 0, 1.42, -4.6, 22);
+      spin = new THREE.Group();
+      spin.position.set(0, 1.52, -4.6);
+      group.add(spin);
+      cyl(0.34, 0.36, 0.36, std('#2a1f16', { roughness: 0.6 }), 0, 0.2, 0, 18, spin);
+      box(0.5, 0.06, 0.16, brass, 0, 0.42, 0, spin);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.7, 18, 1, true), brass);
+      horn.position.set(0.42, 0.62, 0);
+      horn.rotation.z = -0.9;
+      spin.add(horn);
+      box(2.6, 1.3, 0.12, std('#2a1d14', { roughness: 0.6 }), -4.6, 2.6, -8.3);
+      for (let i = 0; i < 5; i++) cyl(0.12, 0.12, 0.08, std('#f0c96a', { emissive: '#f0c96a', emissiveIntensity: 1.6, roughness: 0.4 }), -5.5 + i * 0.45, 2.9, -8.2, 14).rotation.x = Math.PI / 2;
+      box(3.2, 0.2, 1.4, wood, 4.6, 0.5, 3.4);
+      box(3.2, 0.2, 1.4, wood, -4.6, 0.5, 3.4);
+    } else if (room === 'stormworks') {
+      // Brass rods and tuning forks on the roof loft, three weather glasses, and the jar rack.
+      for (let i = 0; i < 5; i++) {
+        const x = -3 + i * 1.5;
+        cyl(0.06, 0.09, 4.6, brass, x, 2.3, station.lz - 0.5, 10);
+        const fork = box(0.06, 1.0, 0.06, brass, x, 4.8, station.lz - 0.5);
+        fork.rotation.z = 0.2;
+        const fork2 = box(0.06, 1.0, 0.06, brass, x + 0.24, 4.8, station.lz - 0.5);
+        fork2.rotation.z = -0.2;
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 12, 8),
+          new THREE.MeshStandardMaterial({ color: '#d8f4ff', emissive: '#7fd4ff', emissiveIntensity: 1.8, roughness: 0.3 }),
+        );
+        orb.position.set(x, 5.35, station.lz - 0.5);
+        group.add(orb);
+      }
+      const glassColors = ['#4fb3e8', '#3fe6ff', '#f0c96a'];
+      for (let i = 0; i < 3; i++) {
+        cyl(0.42, 0.46, 0.12, std('#2a231d', { roughness: 0.6 }), -2 + i * 2, 1.1, -4.9, 20);
+        const glass = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 18, 12),
+          new THREE.MeshStandardMaterial({ color: glassColors[i], emissive: glassColors[i], emissiveIntensity: 0.9, roughness: 0.2, transparent: true, opacity: 0.55 }),
+        );
+        glass.position.set(-2 + i * 2, 1.62, -4.9);
+        group.add(glass);
+      }
+      box(3.4, 2.4, 0.7, std('#3a2c20', { roughness: 0.8 }), 5.2, 1.2, -8.0);
+      for (let r = 0; r < 2; r++) for (let j = 0; j < 4; j++) cyl(0.16, 0.16, 0.42, std('#9fd8e8', { roughness: 0.25, transparent: true, opacity: 0.7 }), 4.1 + j * 0.72, 0.9 + r * 0.75, -7.5, 12);
+      box(4.4, 0.3, 1.1, wood, 0, 0.8, station.lz + 1.0);
+    } else if (room === 'nursery') {
+      // Clone pods and iron bunks, numbered, and the Ditto desk.
+      for (let i = 0; i < 4; i++) {
+        const x = -5.2 + i * 1.15;
+        cyl(0.36, 0.42, 2.4, std('#cfd8d2', { roughness: 0.35, metalness: 0.3 }), x, 1.2, -7.6, 16);
+        cyl(0.3, 0.3, 2.2, std('#8fe0cc', { roughness: 0.2, transparent: true, opacity: 0.45 }), x, 1.25, -7.6, 16);
+        box(0.5, 0.22, 0.06, brass, x, 0.35, -7.15);
+      }
+      for (let i = 0; i < 4; i++) {
+        box(1.4, 0.26, 2.4, std('#3a4045', { roughness: 0.8 }), 5.4, 0.5, -5.6 + i * 2.7);
+        box(1.2, 0.14, 1.9, std('#e8e2d4', { roughness: 0.9 }), 5.4, 0.72, -5.6 + i * 2.7);
+        box(0.9, 0.1, 0.5, std('#f4f0e6', { roughness: 0.9 }), 5.4, 0.85, -6.2 + i * 2.7);
+      }
+      box(3.4, 1.0, 0.9, wood, 0, 0.5, station.lz);
+      box(3.0, 0.08, 0.7, std('#6a4e33', { roughness: 0.7 }), 0, 1.08, station.lz);
+      for (let i = -2; i <= 2; i++) box(0.42, 0.04, 0.32, std('#e8dfc8', { roughness: 0.9 }), i * 0.56, 1.14, station.lz);
+    } else if (room === 'cloakroom') {
+      // Three wardrobes (Modern orderly coat, Sci-fi coverall, Fantasy white hood), alms boxes.
+      const colors = ['#4fb3e8', '#3fe6ff', '#f0c96a'];
+      for (let i = 0; i < 3; i++) {
+        const x = -3.6 + i * 3.6;
+        box(2.2, 4.2, 1.0, wood, x, 2.1, -7.6);
+        box(1.9, 3.6, 0.08, std('#2c2118', { roughness: 0.85 }), x, 2.1, -7.08);
+        const coat = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 1.1, 6, 12), std(colors[i], { roughness: 0.85 }));
+        coat.position.set(x, 2.3, -7.0);
+        solid(coat, group);
+        box(0.1, 0.5, 0.1, brass, x - 0.2, 2.6, -7.02);
+        box(0.1, 0.5, 0.1, brass, x + 0.2, 2.6, -7.02);
+        box(0.7, 0.4, 0.5, std('#7a6040', { roughness: 0.8 }), x, 0.2, -6.3);
+      }
+      box(3.4, 0.85, 0.9, wood, 0, 0.42, station.lz);
+      box(0.9, 0.5, 0.5, std('#8a6a44', { roughness: 0.85 }), -1.0, 1.1, station.lz);
+      box(0.9, 0.5, 0.5, std('#8a6a44', { roughness: 0.85 }), 1.0, 1.1, station.lz);
+      box(2.2, 0.06, 0.4, std('#e8dfc8', { roughness: 0.9 }), 0, 1.32, station.lz - 0.1);
+      for (let i = 0; i < 3; i++) box(0.5, 0.62, 0.12, std('#efe7d2', { roughness: 0.9 }), 4.8, 2.9 + i * 0.7, -8.3).rotation.z = i * 0.08;
+    } else if (room === 'bench') {
+      // Wet lab: slate benches, glassware, centrifuge, surgical table, glowing jars, kettle.
+      box(5.6, 0.9, 1.2, std('#4a5258', { roughness: 0.6 }), -3.6, 0.45, station.lz - 0.8);
+      box(5.6, 0.12, 1.35, std('#59626a', { roughness: 0.45 }), -3.6, 0.96, station.lz - 0.8);
+      for (let i = 0; i < 5; i++) {
+        const x = -5.6 + i * 0.9;
+        cyl(0.09, 0.11, 0.34, std('#bfe9f5', { roughness: 0.2, transparent: true, opacity: 0.7 }), x, 1.19, station.lz - 0.8, 12);
+        cyl(0.03, 0.03, 0.16, std('#e8e2d4', { roughness: 0.6 }), x, 1.42, station.lz - 0.8, 8);
+      }
+      cyl(0.3, 0.3, 0.42, std('#cfd8d2', { roughness: 0.35, metalness: 0.4 }), -6.6, 1.23, station.lz - 0.8, 16);
+      cyl(0.12, 0.16, 0.22, std('#d9d2bd', { roughness: 0.5 }), -1.3, 1.13, station.lz - 0.8, 12);
+      cyl(0.16, 0.18, 0.2, std('#2c3033', { roughness: 0.6 }), 1.4, 1.12, station.lz - 0.8, 14);
+      box(3.4, 0.3, 1.5, std('#2f3a40', { roughness: 0.6, metalness: 0.3 }), 3.6, 0.9, -5.0);
+      box(3.0, 0.14, 1.2, std('#d9e2e4', { roughness: 0.7 }), 3.6, 1.08, -5.0);
+      for (let i = 0; i < 3; i++) {
+        const jarMat = new THREE.MeshStandardMaterial({ color: '#b9f0c4', emissive: '#6fe08a', emissiveIntensity: 1.5, roughness: 0.25, transparent: true, opacity: 0.75 });
+        cyl(0.2, 0.22, 0.46, jarMat, 5.9, 1.2 + i * 0.55, -7.9, 14);
+        box(0.5, 0.08, 0.5, wood, 5.9, 1.4 + i * 0.55, -7.9);
+      }
+      box(2.2, 1.2, 0.08, std('#2a3320', { roughness: 0.9 }), 0, 3.1, -8.9);
+    } else if (room === 'reliquary') {
+      // Glass cases of relics, the strongbox, and the cracked First Bell.
+      const shelf = std('#3a2c20', { roughness: 0.8 });
+      for (let s = -1; s <= 1; s += 2) {
+        box(0.8, 4.2, 4.6, shelf, s * 6.9, 2.1, -1.0);
+        for (let lvl = 0; lvl < 4; lvl++) {
+          const y = 1.1 + lvl * 0.95;
+          for (let k = 0; k < 3; k++) {
+            const z = -2.6 + k * 1.3;
+            const relicMat = new THREE.MeshStandardMaterial({
+              color: ['#f0c96a', '#9fdf80', '#ff9ad5', '#7fd4ff'][(lvl + k + (s > 0 ? 1 : 0)) % 4],
+              emissive: ['#f0c96a', '#9fdf80', '#ff9ad5', '#7fd4ff'][(lvl + k + (s > 0 ? 1 : 0)) % 4],
+              emissiveIntensity: 0.7,
+              roughness: 0.4,
+            });
+            cyl(0.13, 0.16, 0.36, relicMat, s * 6.5, y, z, 12);
+          }
+        }
+      }
+      box(3.2, 1.1, 2.0, std('#26201a', { roughness: 0.6, metalness: 0.3 }), 0, 0.55, station.lz);
+      box(3.4, 0.16, 2.2, brass, 0, 1.14, station.lz);
+      box(0.5, 0.4, 0.14, std('#d9a441', { metalness: 0.8, roughness: 0.3 }), 0, 0.8, station.lz + 1.02);
+      // The cracked First Bell in its open crate.
+      box(2.0, 0.5, 2.0, wood, 4.6, 0.25, -6.4);
+      swing = new THREE.Group();
+      swing.position.set(4.6, 3.0, -6.4);
+      group.add(swing);
+      cyl(0.06, 0.06, 1.4, std('#3a2c1d', { roughness: 0.8 }), 0, 0.7, 0, 8, swing);
+      const bellMat = std('#c9a45a', { metalness: 0.7, roughness: 0.45 });
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.72, 1.1, 20, 1, true), bellMat);
+      bell.material = new THREE.MeshStandardMaterial({ color: '#c9a45a', metalness: 0.7, roughness: 0.45, side: THREE.DoubleSide });
+      bell.position.set(0, 2.1, 0);
+      bell.castShadow = true;
+      swing.add(bell);
+      box(0.07, 0.7, 0.03, std('#14100c', { roughness: 0.95 }), 0.22, 2.15, 0.58, swing).rotation.z = 0.25;
+      box(0.07, 0.45, 0.03, std('#14100c', { roughness: 0.95 }), -0.16, 2.0, 0.6, swing).rotation.z = -0.2;
+    } else if (room === 'root') {
+      // Brick arches, black water, sewer boat, barrels, holding cells, hidden stair.
+      for (let i = -1; i <= 1; i++) {
+        box(0.9, 4.6, 1.0, std('#3a2a21', { roughness: 0.95 }), i * 5.2, 2.3, -6.2);
+      }
+      box(13, 0.6, 0.9, std('#3a2a21', { roughness: 0.95 }), 0, 4.8, -6.2);
+      const water = new THREE.Mesh(
+        new THREE.PlaneGeometry(13, 4.6),
+        new THREE.MeshStandardMaterial({ color: '#0b1a1c', roughness: 0.15, metalness: 0.5, emissive: '#0a2a2c', emissiveIntensity: 0.5 }),
+      );
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(0, 0.06, -1.4);
+      group.add(water);
+      // Sewer boat at the station.
+      box(2.6, 0.3, 1.1, wood, station.lx, 0.35, station.lz);
+      box(2.8, 0.12, 0.2, wood, station.lx, 0.56, station.lz - 0.55);
+      box(2.8, 0.12, 0.2, wood, station.lx, 0.56, station.lz + 0.55);
+      const pole = box(0.07, 2.4, 0.07, wood, station.lx + 0.9, 1.5, station.lz);
+      pole.rotation.z = 0.25;
+      for (let i = 0; i < 4; i++) cyl(0.36, 0.4, 0.9, wood, -5.6 + (i % 2) * 0.8, 0.45, 3.0 + Math.floor(i / 2) * 0.85, 12);
+      // Two holding cells along the east wall.
+      for (let c = 0; c < 2; c++) {
+        const cz = 0.2 + c * 3.0;
+        box(0.14, 3.0, 2.6, std('#23272b', { metalness: 0.6, roughness: 0.5 }), 6.6, 1.5, cz);
+        for (let b = 0; b < 5; b++) box(0.1, 2.7, 0.08, std('#3a4045', { metalness: 0.6, roughness: 0.5 }), 6.5, 1.4, cz - 1.0 + b * 0.5);
+        box(2.4, 0.16, 2.8, std('#23272b', { metalness: 0.6, roughness: 0.5 }), 5.4, 2.95, cz);
+      }
+      // Hidden stair to the Undercroft behind the cells (lights up when the Dial Lock is open).
+      const stairMat = new THREE.MeshStandardMaterial({ color: '#d9a441', emissive: '#d9a441', emissiveIntensity: 0.2, roughness: 0.6 });
+      for (let s = 0; s < 5; s++) box(1.6, 0.22, 0.5, stairMat, 4.6, 0.15 + s * 0.3, -4.4 - s * 0.45);
+    } else {
+      // Quiet Ward: six white iron beds, a bottle line, one lamp, a nurse clone.
+      for (let i = 0; i < 6; i++) {
+        const sx = i % 2 === 0 ? -1 : 1;
+        const z = -5.6 + Math.floor(i / 2) * 2.5;
+        box(1.6, 0.24, 2.4, std('#c9d2cf', { roughness: 0.6, metalness: 0.25 }), sx * 4.9, 0.5, z);
+        box(1.42, 0.16, 2.1, std('#f2eee4', { roughness: 0.9 }), sx * 4.9, 0.68, z);
+        box(1.0, 0.12, 0.5, std('#ffffff', { roughness: 0.9 }), sx * 4.9, 0.82, z - 0.75);
+        for (const ez of [-1.2, 1.2]) box(0.08, 1.0, 0.08, std('#c9d2cf', { roughness: 0.5, metalness: 0.4 }), sx * 4.9, 0.9, z + ez);
+      }
+      box(1.9, 0.9, 0.9, std('#dfe6e2', { roughness: 0.7 }), 0, 0.45, station.lz);
+      box(1.7, 0.08, 0.75, std('#f7f4ec', { roughness: 0.9 }), 0, 0.94, station.lz);
+      for (let i = 0; i < 3; i++) cyl(0.07, 0.08, 0.28, std('#6fbf9a', { roughness: 0.25, transparent: true, opacity: 0.8 }), -0.5 + i * 0.5, 1.11, station.lz, 10);
+      // Nurse clone beside the bed.
+      cyl(0.26, 0.32, 1.3, std('#e9e6dd', { roughness: 0.9 }), 2.2, 0.65, station.lz - 1.4, 14);
+      const nhead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), std('#e8d4c4', { roughness: 0.7 }));
+      nhead.position.set(2.2, 1.52, station.lz - 1.4);
+      solid(nhead, group);
+      box(0.5, 0.12, 0.5, std('#ffffff', { roughness: 0.9 }), 2.2, 1.74, station.lz - 1.4);
+    }
+
+    const scene: SideRoomScene = {
+      group,
+      update(timeSec: number, view: SideRoomView): void {
+        if (spin) spin.rotation.y = timeSec * (room === 'gallery' ? 1.1 : 0);
+        if (swing) swing.rotation.z = room === 'reliquary' && view.solved ? Math.sin(timeSec * 2.2) * 0.16 : 0;
+        if (room === 'stormworks') {
+          const open = view.jars < 3;
+          lamp.intensity = open ? 48 + Math.sin(timeSec * 2.4) * 8 : 38;
+        }
+        if (room === 'root') {
+          const stair = group.children.find((c) => c instanceof THREE.Mesh && (c.material as THREE.MeshStandardMaterial)?.emissive?.getHexString?.() === 'd9a441');
+          if (stair) ((stair as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = view.solved ? 1.4 + 0.4 * Math.sin(timeSec * 2) : 0.2;
+        }
+        if (room === 'gallery') {
+          for (let i = 0; i < 5; i++) {
+            const meter = group.children.find((c) => c.position.x === -5.5 + i * 0.45 && Math.abs(c.position.y - 2.9) < 0.01);
+            if (meter) meter.visible = i < view.applause;
+          }
+        }
+      },
+    };
+    out[room] = scene;
+  }
+  return out;
 }
 
 // ----- Caper job marker in town (shown while the caper is active) -----
