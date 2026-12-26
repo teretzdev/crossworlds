@@ -51,8 +51,31 @@ Tool results are condensed to the decisions and checks they produced. Full desig
 37. **2026-12-23 00:07** — "Commit and push the uncommitted Hinge lab work (steps 1–4 and planning/18-session-summary.md), then return the repo URL."
 38. **2026-12-23 16:08** — Hand-off prompt: export the chat, push all work, and reply with the build-chat template.
 39. **2026-12-23 (later)** — Same hand-off prompt again, with a 500-word limit and a request to save the session record and push it.
+40. **2026-12-26** — "Fix the typo link in the handoff reply and make planning/19-chat-export.md complete: include every assistant reply and the key tool results, then commit and push. then fix any remaining holes or end turn with that report"
 
 ---
+
+## 1a. Assistant replies (verbatim where the chat history returned them)
+
+Many turns have short notes and tool calls. The text replies below are copied from the chat history. Replies that the history tool clipped end with "…".
+
+- **11:54 (turn 1):** "I found the private `teretzdev/crossworlds` repo. I will inspect its structure and copy it into this workspace."
+- **11:54 (turn 1):** "The repo is \"Breachline\": one town split across Modern, Sci-fi and Fantasy layers, with planning docs and a Three.js slice. I will read the design docs and data to fit the new lair and caper plan to it."
+- **11:57 (turn 2):** "I will check if WorldSmith is reachable here and pick 10 of its generators for the lab plan."
+- **11:57 (turn 2):** "WorldSmith is signed out in this browser. I can still open the generator pages and prepare the 10 prompts. I will check the field names on each generator first."
+- **12:10 (turn 3):** "I will check whether WorldSmith is signed in now, then run the lab generators."
+- **12:10:** "WorldSmith is signed in now. I will run the World generator first to test how it saves results."
+- **12:10:** "WorldSmith generated the first result. I will set up a small local receiver so I can save the full generator output straight into `raw/output/`."
+- **12:10:** "WorldSmith works and the first output is saved. I will write the 10 lab prompts, then run the other 9 generators."
+- **12:10:** "All 10 WorldSmith generators ran. I will review the raw results before rewriting them into the lab and caper plans."
+- **12:10:** "The WorldSmith results are strong. I will now write the lab plan and the caper plan, and link them to the existing planning files."
+- **12:10 (turn 3, final):** "The lab plan and caper chain are written, and the planning index, WorldSmith records, and raw folder README are updated for the 10-generator run. **What changed** - [13-evil-lab.md](planning/13-evil-lab.md): finished the Marrow Saint planning doc. It now covers the 7 back doors, 12 rooms, the three-layer cover story, the core loop, Applause, storms and vats, clone roles, monsters, Suspicion, layer exploits, failure rules, open questions, and the WorldSmith batch 3 mapping. - [14-capers.md](planning/14-capers.md): …"
+- **12:46 (turn 4):** "I will walk through Capers 1–3 with the current numbers, then record the tuning changes in the lab plan, the capers, and a short audit note."
+- **12:46 (turn 4, final):** "I walked through Capers 1–3 as a solo Doctor on paper and recorded the tuning in [15-solo-tune-capers-1-3.md](planning/15-solo-tune-capers-1-3.md). The same values are now applied in [13-evil-lab.md](planning/13-evil-lab.md) and [14-capers.md](planning/14-capers.md), and the index in [planning/README.md](planning/README.md) has the new row. The file lists 30 changes with reasons, plus the ledgers for charges, money, Applause, and Suspicion. **Main changes** - **Start (new guesses):** 2 clone squads (6 clones), 3 e…"
+- **13:15 (turn 5, final):** "The full paper playtest is in [planning/16-solo-playtest-capers-1-3.md](planning/16-solo-playtest-capers-1-3.md). No rules were changed. Clean-run totals: Caper 1 takes 7:25, Caper 2 takes 25:00, Caper 3 takes 6:43. Applause ends at 3, 4, 4. Suspicion stays 0 / 0 / 0. A sloppy run reaches Sci-fi Suspicion 5 by Caper 3. The main problems are clock labels that do not match MM:SS, Caper 1 missing the B01 window with normal travel, and Curtain Call being shorter than the Sci-fi camera loop. I need your call on these …"
+- **19:41 (turn 8):** "No. Expanding the clock by 5 minutes per hour is a much bigger change. It touches every timer in the game: storm windows, vat timers, B01 gate windows, travel times, and all three caper schedules. That is more work and more risk of breaking the playtest numbers we just set. Moving the Caper 1 plan one minute earlier changes one number: plan at 32:30 instead of 33:30. Then the blessing runs 33:40–34:00 and the Doctor reaches the substation at 36:00, right when B01 opens. So the small fix is (a). Do you want me to …"
+- **19:42 (turn 9, final):** "Applied the Caper 1 plan shift to **32:30** across all three files. - `14-capers.md`: Fantasy blessing now 33:40–34:00; echo beat and cover updated to the new times; B01 is the cue at 36:00. - `15-solo-tune-capers-1-3.md`: full Caper 1 timeline rewritten (Sci-fi leaves 32:30, blessing 33:40–34:00, clone catches the 34:10 charge, substation at 36:00, clones start the vat and Night Jar at 36:00, Colossus ready 48:00). - `16-solo-playtest-capers-1-3.md`: timeline, durations, end state, and the literal check updated; …"
+- **Turns 10–39:** these replies had notes in the history search that came back empty (tool-call-only turns), so the results are given in section 2. Section 2 states each decision, each check, and each commit from those turns.
 
 ## 2. What happened, turn by turn (assistant replies and decisions)
 
@@ -152,7 +175,11 @@ Ranked plan (from "suggest the most valuable next steps"):
 - Commit `ddbedc5`: added the export. Pushed to `freebuff/ws-mad-scientist-lair-with-interdimensional-capers`.
 - Checked that the GitHub repo is public (API `private: false`, HTTP 200). Links open without sign-in.
 - Replied with the build-chat hand-off template. Repo URL: https://github.com/teretzdev/crossworlds
-- This turn adds user message 39 and this section to the export, then commits and pushes again.
+- User message 39 and this section added; commit `0d036cc`; pushed.
+- **Turn 40 (Dec 26):** the earlier hand-off reply had a wrong export link in its first bullet. The correct link is https://github.com/teretzdev/crossworlds/blob/freebuff/ws-mad-scientist-lair-with-interdimensional-capers/planning/19-chat-export.md and it is also written in section 2.8 and 3. This turn adds section 1a (assistant text replies) and pushes again.
+- Limit: the chat history search returned empty text for most assistant entries (tool-call-only turns), so the full body of some long replies is clipped with "…". Section 2 keeps the decisions and checks from every turn.
+
+- **Link:** https://github.com/teretzdev/crossworlds/blob/freebuff/ws-mad-scientist-lair-with-interdimensional-capers/planning/19-chat-export.md
 
 ## 3. Game facts another chat must know
 
