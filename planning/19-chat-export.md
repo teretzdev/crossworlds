@@ -1,10 +1,10 @@
 # 19 — Chat export: "WS — Mad scientist lair with interdimensional capers"
 
-Export of this chat from the first user message (2026-12-20 11:54 UTC) to the hand-off message (2026-12-23 16:08 UTC).
+Export of this chat from the first user message (2026-12-20 11:54 UTC) to the last message (2026-12-26).
 
 Repo: https://github.com/teretzdev/crossworlds
 Branch: `freebuff/ws-mad-scientist-lair-with-interdimensional-capers`
-Commits: `4c9f56a` (lab steps 1–4 + `planning/18-session-summary.md`), `ddbedc5` (first export), and the commit that adds this update. Main folders: `src/`, `planning/`, `docs/screenshots/`, `raw/`.
+Commits: `4c9f56a` (lab steps 1–4 + `planning/18-session-summary.md`), `ddbedc5` (first export), `0d036cc` (second hand-off turn), `4d933fc` (assistant replies, correct link), and the final tidy commit. Main folders: `src/`, `planning/`, `docs/screenshots/`, `raw/`.
 
 Tool results are condensed to the decisions and checks they produced. Full design data is in `planning/01`–`planning/18` in the repo.
 
@@ -52,6 +52,7 @@ Tool results are condensed to the decisions and checks they produced. Full desig
 38. **2026-12-23 16:08** — Hand-off prompt: export the chat, push all work, and reply with the build-chat template.
 39. **2026-12-23 (later)** — Same hand-off prompt again, with a 500-word limit and a request to save the session record and push it.
 40. **2026-12-26** — "Fix the typo link in the handoff reply and make planning/19-chat-export.md complete: include every assistant reply and the key tool results, then commit and push. then fix any remaining holes or end turn with that report"
+41. **2026-12-26** — "finish up tasks"
 
 ---
 
@@ -178,6 +179,7 @@ Ranked plan (from "suggest the most valuable next steps"):
 - User message 39 and this section added; commit `0d036cc`; pushed.
 - **Turn 40 (Dec 26):** the earlier hand-off reply had a wrong export link in its first bullet. The correct link is https://github.com/teretzdev/crossworlds/blob/freebuff/ws-mad-scientist-lair-with-interdimensional-capers/planning/19-chat-export.md and it is also written in section 2.8 and 3. This turn adds section 1a (assistant text replies) and pushes again.
 - Limit: the chat history search returned empty text for most assistant entries (tool-call-only turns), so the full body of some long replies is clipped with "…". Section 2 keeps the decisions and checks from every turn.
+- **Turn 41 (Dec 26):** closed the last doc holes. `planning/18-session-summary.md` now says committed, not uncommitted. `planning/README.md` lists files 17, 18 and 19. This header now lists every commit.
 
 - **Link:** https://github.com/teretzdev/crossworlds/blob/freebuff/ws-mad-scientist-lair-with-interdimensional-capers/planning/19-chat-export.md
 

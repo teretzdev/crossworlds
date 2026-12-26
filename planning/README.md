@@ -25,6 +25,9 @@ This folder holds the agreed design for a game with one town map and three layer
 | `14-capers.md` | Six capers (and 4 side seeds) for the Marrow Saint, with layer jobs, exploits, twists, unlocks, and test goals. |
 | `15-solo-tune-capers-1-3.md` | Solo walkthrough of Capers 1–3: ledgers, starting state, and the values changed (and why). |
 | `16-solo-playtest-capers-1-3.md` | Full solo paper playtest of Capers 1–3: times, Applause and Suspicion totals, and the numbers that feel off. |
+| `17-proposed-fixes-open-findings.md` | Fixes for each open finding from file 16, with the timing decisions. |
+| `18-session-summary.md` | Steps 1–4 built: pacing fixes, Caper 2, Suspicion, back doors, Room Dial Lock. |
+| `19-chat-export.md` | Full export of the "Mad scientist lair" chat: user messages, replies, decisions, checks. |
 | `worldsmith-log.md` | Log of WorldSmith runs: prompt, settings, raw file (rule W3). |
 
 Villain campaign: files 13 and 14 add a separate mode. The main game and the town rules in 01–12 stay as they are. See `13-evil-lab.md` for the pitch.

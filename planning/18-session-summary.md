@@ -1,6 +1,6 @@
 # 18 — Session summary: lab work, Capers 1–2, Suspicion, back doors, Room Dial Lock
 
-Status: done, uncommitted. Date: Dec 22, 2026.
+Status: done, committed and pushed (`4c9f56a`, branch `freebuff/ws-mad-scientist-lair-with-interdimensional-capers`). Date: Dec 22, 2026.
 
 This file sums up the work done in this chat on the Hinge lab. The work follows the ranked plan: pacing fixes, Caper 2, Suspicion, then back doors and the Room Dial Lock. Steps 5–9 are still open.
 
